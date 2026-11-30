@@ -1,10 +1,10 @@
-# Claude-Skills
+# javali-skills
 
-Personal Claude skills by [@javalifrito](https://github.com/javalifrito). One folder per skill.
+Skills by [@javalifrito](https://github.com/javalifrito) for every LLM (Claude, Codex, Antigravity/Gemini, Hermes). Agent Skills format, one folder per skill in `skills/`, single-subject packs in `packs/`. **Start with [CATALOG.md](CATALOG.md).**
 
 | Skill | What it does |
 |---|---|
-| [skill-security-audit](skill-security-audit/) | Audits any shared skill, plugin, MCP server or hook before you install it. Returns APPROVE / APPROVE WITH CONDITIONS / REJECT. |
+| [skill-security-audit](skills/skill-security-audit/) | Audits any shared skill, plugin, MCP server or hook before you install it. Returns APPROVE / APPROVE WITH CONDITIONS / REJECT. |
 
 ## Install a skill
 
