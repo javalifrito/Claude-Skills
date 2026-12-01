@@ -63,8 +63,12 @@ def build_pattern(pairs: List[Tuple[str, str]]):
     pairs = sorted(set(pairs), key=lambda p: -len(p[0]))
     alts = "|".join(re.escape(a) for a, _ in pairs)
     # Not part of a longer name, and not already numbered ("01 X" / "01%20X").
-    pat = re.compile(r"(?<![\w\-])(?<!\d\d )(?<!\d\d%20)(?:" + alts + r")(?![\w\-]|\.\w)")
+    # Wikilinks name notes without ".md": [[path/Name]], [[Name|alias]], [[Name#heading]].
+    wiki = sorted({(a[:-3], b[:-3]) for a, b in pairs if a.endswith(".md") and b.endswith(".md")}, key=lambda p: -len(p[0]))
+    walts = "|".join(re.escape(a) for a, _ in wiki) or "(?!)"
+    pat = re.compile(r"(?<![\w\-])(?<!\d\d )(?<!\d\d%20)(?:(?:" + alts + r")(?![\w\-]|\.\w)|(?:" + walts + r")(?=\||#|\]\]))")
     table = dict(pairs)
+    table.update(dict(wiki))
     return pat, table
 
 

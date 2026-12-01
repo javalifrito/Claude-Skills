@@ -3,7 +3,7 @@
 Rules and knowledge only. Project work lives in `{{projects}}/`.
 
 ## Structure
-- **01 LLM Rules**: every assistant starts with Shared rules, then its own rules file (CLAUDE/, CHATGPT/, GEMINI/).
+- **01 LLM Rules**: every assistant starts with Shared rules, then its own rules file (07 Claude, 08 OpenAI, 09 Google rules).
 - **02 Resources**: every paid or hired resource and what it costs.
 - **03 Profile**: who the owner is and their setup.
 - **04 Knowledge**: decisions log, lessons, playbooks, skills learnings, templates.

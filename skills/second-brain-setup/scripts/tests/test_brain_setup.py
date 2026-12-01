@@ -264,6 +264,9 @@ class Numbering(Base):
         s = "`%s` · %s.bak · My%s · %s" % (new, old, old, old)
         out = pat.sub(lambda m: table[m.group(0)], s)
         self.assertEqual(out, "`%s` · %s.bak · My%s · %s" % (new, old, old, new))
+        w = "[[B/06 Bridge/Change" + " log|log]] [[Change" + " log#top]] Change" + " log rules"
+        self.assertEqual(pat.sub(lambda m: table[m.group(0)], w),
+                         "[[B/06 Bridge/03 Change log|log]] [[03 Change log#top]] Change" + " log rules")
 
 
 # Built from pieces so a rename run over this repo cannot rewrite the old names under test.
