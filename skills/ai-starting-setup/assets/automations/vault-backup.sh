@@ -1,5 +1,5 @@
 #!/bin/bash
-# Hourly launcher (installed by second-brain-setup): Drive backup, then the health check.
+# Hourly launcher (installed by ai-starting-setup): Drive backup, then the health check.
 # Zero tokens. Logs: {{log_dir}}/vault-backup.log and vault-health.log
 BIN="{{bin_dir}}"
 PY="{{python}}"

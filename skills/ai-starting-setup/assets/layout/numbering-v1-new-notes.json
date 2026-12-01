@@ -1,0 +1,7 @@
+{
+ "about": "Notes added after numbering v1, with their unnumbered (classic) names, used when organization.numbering=false.",
+ "renames": [
+  ["__BRAIN__/01 LLM Rules/Organization rules.md", "__BRAIN__/01 LLM Rules/10 Organization rules.md"],
+  ["__BRAIN__/99 Owner only/Admin project.md", "__BRAIN__/99 Owner only/02 Admin project.md"]
+ ]
+}

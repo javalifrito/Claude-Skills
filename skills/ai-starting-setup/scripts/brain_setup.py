@@ -56,6 +56,10 @@ DEFAULTS: Dict = {
     "jobs": {"label_prefix": "com.secondbrain", "sync_minutes": 5, "backup_minutes": 60,
              "bin_dir": "~/bin", "log_dir": "", "app_wrapper": "auto"},
     "skills": {"enabled": True, "repo_url": "", "local_path": "~/Projects/skills"},
+    # How the vault is organized. choice: "" (not asked yet) | "default" (numbered layout) | "custom"
+    # (the user's own scheme, written in 10 Organization rules.md). numbering=false = classic unnumbered names.
+    "organization": {"choice": "", "numbering": True, "custom": ""},
+    "admin_project": {"name": "Brain & System Admin", "main_llm": ""},
 }
 
 LLM_WIRING = {  # tool -> (always-on rules file, folder that proves the tool is installed)
@@ -124,15 +128,28 @@ class Ctx:
             "python": sys.executable or "python3",
             "drive_root": c["backup"].get("drive_root", ""),
             "skill_dir": str(SKILL),
+            "org_choice": {"default": "Default (numbered layout, accepted as is)",
+                           "custom": "Custom (the owner's own scheme, below)"}.get(c["organization"]["choice"], "Not chosen yet"),
+            "org_custom": c["organization"].get("custom") or "(none: the default rules below apply)",
+            "admin_name": c["admin_project"]["name"],
             "setup": '"%s" "%s" --vault "%s"' % (sys.executable or "python3", SKILL / "scripts" / "brain_setup.py", self.vault),
         }
+
+    @property
+    def numbered(self) -> bool:
+        return bool(self.cfg["organization"].get("numbering", True))
 
     def render(self, text: str) -> str:
         for k, v in self.tokens().items():
             text = text.replace("{{" + k + "}}", v)
+        if not self.numbered:  # classic names: numbered note names in the text become the unnumbered ones
+            for old, new in classic_names():
+                text = text.replace(new, old)
         return text
 
     def render_path(self, rel: str) -> str:
+        if not self.numbered:
+            rel = old_name(rel)
         return (rel.replace("__BRAIN__", self.cfg["brain_folder"]).replace("__PROJECTS__", self.cfg["projects_folder"])
                 .replace("__TRASH__", self.cfg["trash_folder"]))
 
@@ -197,6 +214,22 @@ def legacy_pairs() -> List[Tuple[str, str]]:
     return out
 
 
+def classic_names() -> List[Tuple[str, str]]:
+    """(unnumbered, numbered) names, longest first, for rendering text with numbering off. A base name that
+    project templates also use (91 Findings.md) is matched with its parent folder only; %20 forms included."""
+    from urllib.parse import quote
+    shared = {p.name for p in templates("project")}
+    seen: Dict[str, str] = {}
+    for old, new in legacy_pairs():
+        o, n = old.split("/"), new.split("/")
+        k = 2 if n[-1] in shared else 1
+        if o[-1] != n[-1]:
+            seen["/".join(n[-k:])] = "/".join(o[-k:])
+    pairs = [(o, n) for n, o in seen.items()]
+    pairs += [(quote(o, safe="/'"), quote(n, safe="/'")) for o, n in pairs if quote(n, safe="/'") != n]
+    return sorted(pairs, key=lambda p: -len(p[1]))
+
+
 def old_name(rel: str) -> str:
     """Undo every rename in the layout maps (a folder and a file inside it may both have been renamed)."""
     pairs = legacy_pairs()
@@ -231,7 +264,7 @@ def rename_hint(ctx: Ctx) -> str:
 def file_status(src: Path, dst: Path, ctx: Ctx) -> R:
     """missing | ok | differs (template ## headings absent, or the file still has an old name)."""
     if not dst.exists():
-        old = legacy_file(src, ctx)
+        old = legacy_file(src, ctx) if ctx.numbered else None
         if old is not None:
             return "differs", ["%s has an old name (new: %s); rename every old name at once, dry run first: %s" % (
                 old.relative_to(ctx.vault), dst.name, rename_hint(ctx))]
@@ -266,7 +299,7 @@ def trash_old(ctx: Ctx, path: Path, dry: bool, log: List[str]) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     readme = dest / "README.txt"
     if not readme.exists():
-        readme.write_text("Moved here by second-brain-setup on %s.\nPurge date: %s (only with the owner's OK).\n"
+        readme.write_text("Moved here by ai-starting-setup on %s.\nPurge date: %s (only with the owner's OK).\n"
                           % (day, (dt.date.today() + dt.timedelta(days=PURGE_DAYS)).isoformat()), encoding="utf-8")
     target = dest / path.name
     n = 1
@@ -300,7 +333,7 @@ def sync_files(ctx: Ctx, pairs: List[Tuple[Path, Path]], dry: bool, fix: bool, r
     for src, dst in pairs:
         text = ctx.render(src.read_text(encoding="utf-8"))
         st, _ = file_status(src, dst, ctx)
-        if not dst.exists() and legacy_file(src, ctx) is not None:
+        if not dst.exists() and ctx.numbered and legacy_file(src, ctx) is not None:
             log.append("keep %s: old name, rename it with rename_layout.py (never duplicated)" % legacy_file(src, ctx))
             continue
         if st == "missing":
@@ -327,16 +360,49 @@ def vault_pairs(ctx: Ctx, only: Callable[[str], bool]) -> List[Tuple[Path, Path]
     return out
 
 
+def is_org(rel: str) -> bool:
+    return rel.endswith("/01 LLM Rules/10 Organization rules.md")
+
+
+def is_admin(rel: str) -> bool:
+    return rel.endswith("/99 Owner only/02 Admin project.md")
+
+
 def is_rules(rel: str) -> bool:
-    return "/01 LLM Rules/" in rel
+    return "/01 LLM Rules/" in rel and not is_org(rel)
+
+
+def is_handoffs(rel: str) -> bool:
+    """The LLM-to-LLM handoff module (06 Bridge). Swappable: replace this folder's templates to change how LLMs talk."""
+    return "/06 Bridge/" in rel
 
 
 def is_knowledge(rel: str) -> bool:
-    return "/04 Knowledge/" in rel or "/06 Bridge/" in rel
+    return "/04 Knowledge/" in rel
 
 
 def is_skeleton(rel: str) -> bool:
-    return not (is_rules(rel) or is_knowledge(rel))
+    return not (is_rules(rel) or is_org(rel) or is_knowledge(rel) or is_handoffs(rel) or is_admin(rel))
+
+
+def s_organization(ctx: Ctx) -> R:
+    if ctx.cfg["organization"].get("choice") not in ("default", "custom"):
+        return "manual", ["not chosen yet: explain the rules (guide organization), then init --set organization.choice=default|custom"]
+    return s_files(is_org)(ctx)
+
+
+def a_organization(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    if ctx.cfg["organization"].get("choice") not in ("default", "custom"):
+        log.append("organization: not chosen yet, nothing written (guide organization)")
+        return
+    a_files(is_org)(ctx, dry, fix, replace, log)
+
+
+def s_admin(ctx: Ctx) -> R:
+    st, det = s_files(is_admin)(ctx)
+    if st == "ok" and not ctx.cfg["admin_project"].get("main_llm"):
+        return "manual", ["set admin_project.main_llm, then create the project in that LLM (guide admin-project)"]
+    return st, det
 
 
 SOFTWARE = [  # id, needed when (config predicate), commands to find, app paths per OS
@@ -491,7 +557,7 @@ def a_git_local(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -
                 log.append("append %d line(s) to %s" % (len(miss), rel))
                 if not dry:
                     with open(dst, "a", encoding="utf-8") as h:
-                        h.write("\n# added by second-brain-setup %s\n" % dt.date.today() + "\n".join(miss) + "\n")
+                        h.write("\n# added by ai-starting-setup %s\n" % dt.date.today() + "\n".join(miss) + "\n")
     if not dry and (ctx.vault / ".git").exists():
         code, out = run(["git", "config", "core.hooksPath"], ctx.vault)
         if out.strip() != ".githooks":
@@ -824,9 +890,11 @@ class Step:
 STEPS = [
     Step("software", "Obsidian, git, Python, GitHub CLI, Drive, your LLM tools", s_software),
     Step("config", "Your names and choices (.second-brain/config.json)", s_config),
+    Step("organization", "How the vault is organized: accept the default rules or write your own", s_organization, a_organization, ("config",)),
     Step("folders", "Vault folders, one '00 Start here.md' per level", s_files(is_skeleton), a_files(is_skeleton), ("config",)),
     Step("rules", "Shared rules, consent, operating model, model map, LLM adapters", s_files(is_rules), a_files(is_rules), ("config",)),
-    Step("knowledge", "Templates, logs, playbooks, Bridge files", s_files(is_knowledge), a_files(is_knowledge), ("config",)),
+    Step("knowledge", "Templates, logs, lessons, playbooks", s_files(is_knowledge), a_files(is_knowledge), ("config",)),
+    Step("handoffs", "How LLMs hand work to each other: handoff page, Requests, Change log, Findings (swappable)", s_files(is_handoffs), a_files(is_handoffs), ("config",)),
     Step("trash", "Dated trash folder and purge check", s_trash, a_trash, ("config",)),
     Step("llm-wiring", "Each LLM tool loads the vault rules", s_wiring, a_wiring, ("config",)),
     Step("git-local", "Vault is a git repo with secret scan", s_git_local, a_git_local, ("config",)),
@@ -836,11 +904,12 @@ STEPS = [
     Step("health-check", "Health check writes Inbox alerts", s_health, a_health, ("config",)),
     Step("shared-skills", "One copy of every skill for every LLM", s_skills, a_skills),
     Step("projects", "Projects with State block and 91 Findings", s_projects, a_projects, ("config",)),
+    Step("admin-project", "One admin project in your main LLM: second brain upkeep + skills (+ weekly audit)", s_admin, a_files(is_admin), ("config",)),
 ]
 BY_ID = {s.id: s for s in STEPS}
 # 'apply' with no step names only touches the vault and the tools' rules files. Steps that create
 # repos, schedule jobs or clone code must be named one by one, after the user said yes.
-SAFE_DEFAULT = ["folders", "rules", "knowledge", "trash", "projects", "git-local", "llm-wiring"]
+SAFE_DEFAULT = ["organization", "folders", "rules", "knowledge", "handoffs", "trash", "projects", "admin-project", "git-local", "llm-wiring"]
 
 
 def check_all(ctx: Ctx) -> List[Dict]:

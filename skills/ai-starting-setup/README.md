@@ -1,4 +1,4 @@
-# second-brain-setup
+# Ai-Starting-Setup (`ai-starting-setup`)
 
 Builds, checks or repairs a **second brain that every LLM shares**: one Obsidian vault with shared rules, three copies (your computer, a private GitHub repo, Google Drive), zero-token sync and backup jobs with alerts, and one shared copy of every skill. Works with Claude, Codex/ChatGPT, Antigravity/Gemini and any tool that reads `AGENTS.md` or Agent Skills.
 
@@ -11,7 +11,7 @@ git clone https://github.com/javalifrito/javali-skills
 ```
 2. Open your LLM tool in that folder and say:
 ```
-Read skills/second-brain-setup/SKILL.md and set up my second brain step by step.
+Read skills/ai-starting-setup/SKILL.md and set up my second brain step by step.
 ```
 3. Prefer no explanations? Say "explanations off" at any point.
 
