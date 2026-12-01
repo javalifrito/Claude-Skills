@@ -8,6 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $RepoUrl = 'https://github.com/javalifrito/javali-skills'
+if ($Ref -and $Ref -notmatch '^[A-Za-z0-9._][A-Za-z0-9._/-]*$') { throw '-Ref must be a tag or commit (letters, digits, . _ / -).' }
 
 function Find-Python {
   if (Get-Command py -ErrorAction SilentlyContinue) { return @('py', '-3') }
@@ -28,23 +29,45 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
   if (Test-Path (Join-Path $Dir '.git')) {
     Write-Host "Updating $Dir"
     git -C $Dir fetch --tags --quiet origin
-    if ($Ref) { git -C $Dir checkout --quiet $Ref } else { git -C $Dir pull --ff-only --quiet }
+    if ($Ref) {
+      git -C $Dir checkout --quiet $Ref --
+    } else {
+      # An earlier -Ref leaves a detached HEAD; return to main before pulling.
+      git -C $Dir symbolic-ref -q HEAD *> $null
+      if ($LASTEXITCODE -ne 0) { git -C $Dir checkout --quiet main -- }
+      git -C $Dir pull --ff-only --quiet
+    }
   } elseif ((Test-Path $Dir) -and (Get-ChildItem $Dir -Force | Select-Object -First 1)) {
     throw "$Dir exists and is not a javali-skills clone. Use -Dir to pick another folder."
   } else {
     Write-Host "Cloning into $Dir"
     New-Item -ItemType Directory -Force -Path (Split-Path $Dir -Parent) | Out-Null
-    git clone --quiet $RepoUrl $Dir
-    if ($Ref) { git -C $Dir checkout --quiet $Ref }
+    git clone --quiet -- $RepoUrl $Dir
+    if ($Ref) { git -C $Dir checkout --quiet $Ref -- }
   }
 } else {
-  $url = if ($Ref) { "$RepoUrl/releases/download/$Ref/javali-skills-full.zip" } else { "$RepoUrl/releases/latest/download/javali-skills-full.zip" }
-  Write-Host "git not found; downloading $url"
+  if ((Test-Path $Dir) -and (Get-ChildItem $Dir -Force | Select-Object -First 1)) {
+    throw "$Dir exists and is not empty. Use -Dir to pick a new or empty folder."
+  }
+  $base = if ($Ref) { "$RepoUrl/releases/download/$Ref" } else { "$RepoUrl/releases/latest/download" }
+  Write-Host "git not found; downloading $base/javali-skills-full.zip"
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ("javali-" + [guid]::NewGuid())
   New-Item -ItemType Directory -Path $tmp | Out-Null
-  Invoke-WebRequest -Uri $url -OutFile (Join-Path $tmp 'full.zip')
+  $zip = Join-Path $tmp 'full.zip'
+  $sums = Join-Path $tmp 'SHA256SUMS.txt'
+  Invoke-WebRequest -Uri "$base/javali-skills-full.zip" -OutFile $zip
+  Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile $sums
+  $want = $null
+  foreach ($line in Get-Content $sums) {
+    $parts = $line -split '\s+'
+    if ($parts.Count -ge 2 -and $parts[1] -eq 'javali-skills-full.zip') { $want = $parts[0].ToLower() }
+  }
+  if (-not $want) { throw 'javali-skills-full.zip is not listed in SHA256SUMS.txt.' }
+  $got = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLower()
+  if ($want -ne $got) { throw "checksum mismatch (expected $want, got $got). Nothing was unpacked." }
+  Write-Host "Checksum OK ($got)"
   New-Item -ItemType Directory -Force -Path $Dir | Out-Null
-  Expand-Archive -Path (Join-Path $tmp 'full.zip') -DestinationPath $Dir -Force
+  Expand-Archive -Path $zip -DestinationPath $Dir
   Remove-Item -Recurse -Force $tmp
 }
 

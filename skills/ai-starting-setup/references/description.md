@@ -15,6 +15,8 @@ You use several AI tools (Claude, ChatGPT/Codex, Gemini/Antigravity, others). Ea
 - `--dry-run` shows what would happen. `--fix` writes suggested versions next to yours (in `05 Inbox/setup proposals/`). `--replace` swaps a file, moving yours to the dated trash first.
 - Every copyable item (command, path, prompt, line to paste) is shown in its own box, so it can be copied with one tap.
 
+**Before you install any skill:** run `skill-reviewer audit` on it (it uses `skill-security-audit`) and read the verdict first. The skills in this repo arrive with the one-command installer from the README, or from the release zip.
+
 ## 3. The steps, one by one
 | # | Step | What it does | What it creates or changes | Needs you |
 |---|---|---|---|---|

@@ -8,6 +8,7 @@
 - Source: upstream repo, or `ours`, or `unknown`.
 - Last useful: a date with task evidence, else `Unknown`.
 - Verdict: KEEP+SHARE, DUPLICATE (already shared, or identical hash to another folder), USELESS (never used, outdated, overlaps a better shared skill, or fetches mutable remote rules).
+- Never trash `HUB` rows (anything directly inside `~/.agents/skills`: the canonical copy) or `SYSTEM` rows (under a `.system` folder: tool built-ins). A `REAL` folder with the same hash as a `HUB` row is the duplicate; the HUB copy is canonical.
 - Disposition: what happened (`Canonical shared link`, `Moved to trash 2026-01-01`, `Overlaps <skill>`).
 
 ## Trash README

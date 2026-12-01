@@ -18,7 +18,8 @@ The script `scripts/brain_setup.py` (Python 3.9+, no installs) is the single sou
 4. **Ask before anything outside the vault**: installing software, creating a GitHub repo, scheduling jobs, editing an LLM tool's settings file, cloning a skills repo. Say what it does and wait for yes.
 5. **Tailor, don't force.** Ask for names and choices in step 2 (owner name, brain folder name, which LLMs, GitHub on/off, Drive backup on/off). Defaults reproduce the reference setup; the user may change any of them.
 6. **Never handle secrets.** Never ask the user to paste a password or token into the chat. Sign-ins happen in the tool's own window (for example `gh auth login`).
-7. Stay beginner-friendly: one action per step, say which app to open, what to type or click, and what the user should see.
+7. **Audit before you add skills.** The `shared-skills` step brings skills in through the one-command installer from the repo README (or the release zip). Every new third-party skill, and any third-party repo that `cli-hub` or `tracker` would build or run, goes through `skill-reviewer audit` first, and nothing is installed until the owner has seen the verdict.
+8. Stay beginner-friendly: one action per step, say which app to open, what to type or click, and what the user should see.
 
 ## How to run it
 Run the script from this skill's folder:

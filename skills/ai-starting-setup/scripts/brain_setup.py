@@ -128,6 +128,7 @@ class Ctx:
             "skills_path": c["skills"]["local_path"],
             "cli_hub_path": c["cli_hub"]["local_path"], "tracker_path": c["tracker"]["local_path"],
             "tracker_output": c["tracker"]["output"],
+            "tracker_output_dir": str(self.p(c["tracker"]["output"]).parent),
             "backup_folder": c["backup"]["folder"], "label_prefix": c["jobs"]["label_prefix"],
             "first_project": c["first_project"], "today": dt.date.today().isoformat(),
             "purge_date": (dt.date.today() + dt.timedelta(days=PURGE_DAYS)).isoformat(),
@@ -190,6 +191,20 @@ def run(cmd: List[str], cwd: Optional[Path] = None, timeout: int = 20, inp: Opti
         return r.returncode, (r.stdout + r.stderr).strip()
     except (OSError, subprocess.TimeoutExpired) as e:
         return 127, str(e)
+
+
+def clone_repo(url: str, dest: Path, dry: bool, log: List[str]) -> bool:
+    """git clone into dest. Dry run only logs the plan. Returns False (after a FAILED line) on error."""
+    log.append("git clone %s %s" % (url, dest))
+    if dry:
+        return True
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    code, msg = run(["git", "clone", "-q", "--", url, str(dest)], timeout=120)
+    if code != 0:
+        reason = msg.splitlines()[-1] if msg else "no output"
+        log.append("FAILED git clone %s: %s (exit %d)" % (url, reason, code))
+        return False
+    return True
 
 
 def headings(text: str) -> List[str]:
@@ -812,10 +827,8 @@ def a_skills(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> N
     s = ctx.cfg["skills"]
     lp = ctx.p(s["local_path"])
     if not lp.exists() and s.get("repo_url"):
-        log.append("git clone %s %s" % (s["repo_url"], lp))
-        if not dry:
-            lp.parent.mkdir(parents=True, exist_ok=True)
-            run(["git", "clone", "-q", s["repo_url"], str(lp)], timeout=120)
+        if not clone_repo(s["repo_url"], lp, dry, log):
+            return
     tool = lp / "tools" / "sync_skills.py"
     if tool.exists():
         log.append("python3 %s%s" % (tool, " --dry-run" if dry else ""))
@@ -835,8 +848,9 @@ def s_cli_hub(ctx: Ctx) -> R:
     lp = ctx.p(c["local_path"])
     if (lp / "Package.swift").exists():
         return "missing", ["CLI Hub.app not built yet: build it from %s (steps.md#cli-hub)" % lp]
-    return "manual", ["CLI Hub repo not at %s%s (not cloned or not built yet)" % (
-        lp, "" if c.get("repo_url") else "; set cli_hub.repo_url")]
+    return ("missing" if c.get("repo_url") else "manual"), [
+        "CLI Hub repo not at %s%s (not cloned or not built yet)" % (
+            lp, "" if c.get("repo_url") else "; set cli_hub.repo_url")]
 
 
 def a_cli_hub(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
@@ -845,12 +859,14 @@ def a_cli_hub(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> 
     c = ctx.cfg["cli_hub"]
     lp = ctx.p(c["local_path"])
     if not lp.exists() and c.get("repo_url"):
-        log.append("git clone %s %s" % (c["repo_url"], lp))
-        if not dry:
-            lp.parent.mkdir(parents=True, exist_ok=True)
-            run(["git", "clone", "-q", c["repo_url"], str(lp)], timeout=120)
+        if not clone_repo(c["repo_url"], lp, dry, log):
+            return
+        if dry:
+            log.append("NOTE: after the clone, the build commands are printed (not checked in a dry run)")
+            return
+    log.append("NOTE: this builds code from the cloned repo. Audit it first (skill-reviewer audit, steps.md#cli-hub).")
     if not (lp / "Package.swift").exists():
-        log.append("no Package.swift at %s yet: nothing to build" % lp)
+        log.append("NOTE: no Package.swift at %s: nothing to build" % lp)
         return
     if not shutil.which("swift"):
         log.append("swift not found: install the Command Line Tools first (xcode-select --install), then run apply cli-hub again")
@@ -887,20 +903,31 @@ def s_tracker(ctx: Ctx) -> R:
     lacking = [d.name for d in dirs if not (d / CHECKLIST).exists()]
     if lacking:
         return "differs", ["no %s in: %s" % (CHECKLIST, ", ".join(lacking))]
-    code, out = run([sys.executable, str(lp / "sync" / "validate.py")] + [str(d / CHECKLIST) for d in dirs], timeout=20)
-    if code != 0:
-        return "differs", [l.strip() for l in out.splitlines() if l.startswith(("FAIL", "  -")) or code == 127][:8]
+    # Check never runs code from the cloned repo: only that each file parses as JSON.
+    broken = []
+    for d in dirs:
+        try:
+            with open(str(d / CHECKLIST), encoding="utf-8") as fh:
+                json.load(fh)
+        except (OSError, ValueError) as e:
+            broken.append("%s/%s: not valid JSON (%s)" % (d.name, CHECKLIST, str(e).splitlines()[0][:80]))
+    if broken:
+        return "differs", broken[:8]
     return "ok", []
 
 
 def a_tracker(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
     c = ctx.cfg["tracker"]
     lp = ctx.p(c["local_path"])
+    if ctx.cfg["projects_folder"] != "Projects":
+        log.append("MANUAL: the tracker scans a folder named Projects; yours is %s. Nothing written "
+                   "(rename it or ask the tracker's maker)." % ctx.cfg["projects_folder"])
+        return
+    cloned_now = False
     if not lp.exists() and c.get("repo_url"):
-        log.append("git clone %s %s" % (c["repo_url"], lp))
-        if not dry:
-            lp.parent.mkdir(parents=True, exist_ok=True)
-            run(["git", "clone", "-q", c["repo_url"], str(lp)], timeout=120)
+        if not clone_repo(c["repo_url"], lp, dry, log):
+            return
+        cloned_now = True
     template = json.loads((ASSETS / "tracker" / CHECKLIST).read_text(encoding="utf-8"))
     for d in tracker_projects(ctx):
         dst = d / CHECKLIST
@@ -910,17 +937,37 @@ def a_tracker(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> 
                    started=dt.date.today().isoformat())
         write_new(dst, json.dumps(doc, indent=2, ensure_ascii=False) + "\n", dry, log)
     build = lp / "sync" / "build_index.py"
+    validate = lp / "sync" / "validate.py"
     out = ctx.p(c["output"])
     if build.exists():
-        log.append("python3 %s %s %s" % (build, ctx.vault, out))
+        log.append("NOTE: runs code from the cloned tracker repo (python3 -I). Audit it first (skill-reviewer audit, steps.md#tracker).")
+        files = [str(d / CHECKLIST) for d in tracker_projects(ctx) if (d / CHECKLIST).exists()]
+        if validate.exists() and files:
+            log.append("python3 -I %s <%d checklist file(s)>" % (validate, len(files)))
+            if not dry:
+                code, msg = run([sys.executable, "-I", str(validate)] + files, timeout=30)
+                if code != 0:
+                    bad = [l.strip() for l in msg.splitlines() if l.startswith(("FAIL", "  -"))][:6] or [msg[-200:]]
+                    log.append("FAILED validate.py (exit %d): %s" % (code, "; ".join(bad)))
+                    return
+        log.append("python3 -I %s %s %s" % (build, ctx.vault, out))
         if not dry:
             out.parent.mkdir(parents=True, exist_ok=True)
-            code, msg = run([sys.executable, str(build), str(ctx.vault), str(out)], timeout=60)
-            log.append("  " + (msg.splitlines()[-1] if msg else "no output") + ("" if code == 0 else " (FAILED, exit %d)" % code))
+            code, msg = run([sys.executable, "-I", str(build), str(ctx.vault), str(out)], timeout=60)
+            log.append("  " + (msg.splitlines()[-1] if msg else "no output"))
+            if code != 0:
+                log.append("FAILED build_index.py (exit %d)" % code)
+                return
+    elif cloned_now and dry:
+        log.append("NOTE: after the clone, the checklists are validated and the data file built (not checked in a dry run)")
     else:
-        log.append("tracker code not found at %s: nothing built" % lp)
-    log.append("open the viewer: cp %s %s/ && cd %s && python3 -m http.server, then open http://localhost:8000"
-               % (lp / "viewer" / "index.html", out.parent, out.parent))
+        log.append("NOTE: tracker code not found at %s: nothing built" % lp)
+    viewer = lp / "viewer" / "index.html"
+    log.append("NOTE: open the viewer. macOS/Linux: cp %s %s/ && cd %s && python3 -m http.server --bind 127.0.0.1 8000"
+               % (viewer, out.parent, out.parent))
+    log.append('NOTE: Windows (PowerShell/cmd): copy "%s" "%s" && cd /d "%s" && py -m http.server --bind 127.0.0.1 8000'
+               % (viewer, out.parent, out.parent))
+    log.append("NOTE: then open http://127.0.0.1:8000")
 
 
 def learning_dir(ctx: Ctx) -> Path:
@@ -1189,6 +1236,7 @@ def main(argv: Optional[List[str]] = None, home: Optional[Path] = None, osn: Opt
             print("cannot apply: " + ", ".join(bad))
             return 2
         states = {r["id"]: r["status"] for r in check_all(ctx)}
+        failed = False
         for i in ids:
             if states.get(i) == "off":
                 print("[%s] off in your config: nothing done (turn it on with init --set ...)" % i)
@@ -1197,8 +1245,10 @@ def main(argv: Optional[List[str]] = None, home: Optional[Path] = None, osn: Opt
             BY_ID[i].apply(ctx, a.dry_run, a.fix, a.replace, log)
             print("[%s] %s" % (i, "nothing to do" if not log else ""))
             for l in log:
-                print("  " + ("would " if a.dry_run else "") + l)
-        return 0
+                plain = l.startswith(("NOTE", "FAILED", "MANUAL", "NOT RUN"))
+                print("  " + ("would " if a.dry_run and not plain else "") + l)
+                failed = failed or l.startswith("FAILED")
+        return 1 if failed else 0
 
     res = check_all(ctx)
     if a.json:

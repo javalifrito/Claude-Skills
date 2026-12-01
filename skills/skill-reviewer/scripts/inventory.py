@@ -4,9 +4,10 @@
 Usage: python3 -I inventory.py [--tool codex|antigravity|claude|gemini|all]
        [--home DIR] [--json]
 
-Marks each skill HUB (a link inside ~/.agents/skills), LINK->hub (a link
-into the hub) or REAL, and finds duplicates by SHA-256 of the folder
-contents. Verdict is left as ? for the LLM. Read-only, offline, standard
+Marks each skill HUB (anything directly inside ~/.agents/skills, link or
+real folder: canonical, never a candidate), SYSTEM (under a .system folder:
+tool built-in, never a candidate), LINK->hub (a link into the hub), LINK->other
+or REAL, and finds duplicates by SHA-256 of the folder contents. Verdict is left as ? for the LLM. Read-only, offline, standard
 library only (Python 3.9+)."""
 import argparse
 import hashlib
@@ -51,12 +52,15 @@ def skill_folders(base):
 
 
 def kind_of(path, hub):
-    """HUB: a link that lives in the hub. LINK->hub: a link whose first hop is a hub entry.
-    LINK->other: any other link. REAL: a real folder."""
-    if not path.is_symlink():
-        return "REAL"
+    """SYSTEM: under a .system folder (tool built-in). HUB: directly inside the hub, link or
+    real folder (canonical). LINK->hub: a link whose first hop is a hub entry.
+    LINK->other: any other link. REAL: a real folder elsewhere."""
+    if ".system" in path.parts:
+        return "SYSTEM"
     if os.path.abspath(str(path.parent)) == os.path.abspath(str(hub)):
         return "HUB"
+    if not path.is_symlink():
+        return "REAL"
     first = os.readlink(str(path))
     if not os.path.isabs(first):
         first = os.path.join(str(path.parent), first)
@@ -93,16 +97,22 @@ def collect(home, tools):
         groups.setdefault(r["hash"], []).append(r)
     for r in rows:
         r["duplicates"] = [x["path"] for x in groups[r["hash"]] if x is not r]
+        r["canonical"] = [x["path"] for x in groups[r["hash"]] if x is not r and x["kind"] == "HUB"]
     return rows
 
 
 def disposition(r):
+    if r["kind"] == "SYSTEM":
+        return "[SYSTEM] tool built-in, never a candidate"
     if r["kind"] in ("HUB", "LINK->hub"):
-        text = "[{}] canonical shared link".format(r["kind"])
-    else:
-        text = "[{}]".format(r["kind"])
-    if r["duplicates"] and r["kind"] not in ("HUB", "LINK->hub"):
-        text += " same content as " + ", ".join("`{}`".format(d) for d in r["duplicates"])
+        return "[{}] canonical shared copy, never trash".format(r["kind"])
+    text = "[{}]".format(r["kind"])
+    canon = r.get("canonical") or []
+    if canon:
+        text += " duplicate of canonical HUB copy " + ", ".join("`{}`".format(d) for d in canon)
+    others = [d for d in r["duplicates"] if d not in canon]
+    if others:
+        text += " same content as " + ", ".join("`{}`".format(d) for d in others)
     return text
 
 

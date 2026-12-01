@@ -92,6 +92,23 @@ class PublicCheckTests(unittest.TestCase):
             code, out = run("public_check.py", d, "--patterns-file", pf)
             self.assertEqual(code, 1, out)
 
+    def test_pinned_commit_not_flagged(self):
+        sha = "ab12" * 10
+        for line in ('"ref": "%s",\n' % sha, "ref: %s\n" % sha, "sha: '%s'\n" % sha,
+                     '  "commit": "%s"\n' % sha):
+            code, out = self.check(line)
+            self.assertEqual(code, 0, line + out)
+        self.assertEqual(self.check("hash = " + sha + "\n")[0], 1)
+        self.assertEqual(self.check("token: " + sha + "\n")[0], 1)
+
+    def test_skips_tool_dirs(self):
+        with tempfile.TemporaryDirectory() as t:
+            for d in (".claude", ".git", "dist", "__pycache__", ".venv"):
+                (Path(t) / d).mkdir()
+                (Path(t) / d / "f.md").write_text("mail " + "jo" + "e@corp" + ".io\n")
+            code, out = run("public_check.py", t, "--no-default-patterns")
+            self.assertEqual(code, 0, out)
+
     def test_redacts_secret_output(self):
         secret = "ghp_" + "Zz9Yy8Xx" * 4
         code, out = self.check("t: " + secret + "\n")
@@ -126,6 +143,30 @@ class InventoryTests(unittest.TestCase):
             code, out = run("inventory.py", "--home", home, "--tool", "claude", "--json")
             self.assertEqual(code, 0)
             self.assertIn('"kind": "LINK->hub"', out)
+
+    def test_hub_real_folder_and_system(self):
+        with tempfile.TemporaryDirectory() as t:
+            home = Path(t)
+            body = "---\nname: {}\ndescription: x\n---\n"
+            hub = home / ".agents" / "skills"
+            (hub / "mine").mkdir(parents=True)
+            (hub / "mine" / "SKILL.md").write_text(body.format("mine"))
+            (hub / ".system" / "builtin").mkdir(parents=True)
+            (hub / ".system" / "builtin" / "SKILL.md").write_text(body.format("builtin"))
+            copy = home / ".claude" / "skills" / "mine"
+            copy.mkdir(parents=True)
+            (copy / "SKILL.md").write_text(body.format("mine"))
+            code, out = run("inventory.py", "--home", home, "--json")
+            self.assertEqual(code, 0, out)
+            import json
+            rows = {(r["tool"], r["name"]): r for r in json.loads(out)}
+            self.assertEqual(rows[("codex", "mine")]["kind"], "HUB")
+            self.assertEqual(rows[("codex", "builtin")]["kind"], "SYSTEM")
+            self.assertEqual(rows[("claude", "mine")]["kind"], "REAL")
+            code, out = run("inventory.py", "--home", home)
+            self.assertIn("duplicate of canonical HUB copy `~/.agents/skills/mine`", out)
+            self.assertIn("[SYSTEM] tool built-in", out)
+            self.assertIn("1 REAL", out)
 
     def test_empty_home(self):
         with tempfile.TemporaryDirectory() as t:

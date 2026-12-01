@@ -400,6 +400,91 @@ class OptionalApps(Base):
         self.assertFalse((self.vault / "Projects" / "98 Old" / "Tracker checklist.json").exists())
         self.assertTrue(out.exists())
 
+    def test_tracker_check_never_runs_cloned_code(self):
+        t = self.fake_tracker()
+        marker = self.root / "ran.txt"
+        (t / "sync" / "validate.py").write_text("open(%r, 'w').write('x')\n" % str(marker))
+        (t / "sync" / "build_index.py").write_text("open(%r, 'w').write('x')\n" % str(marker))
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t))
+        call("apply", *self.v, home=self.home)
+        self.projects()
+        for d in bs.tracker_projects(bs.Ctx(self.vault, self.home, bs.load_cfg(self.vault)[0], "linux")):
+            (d / "Tracker checklist.json").write_text("{}")
+        self.assertEqual(self.status()["tracker"]["status"], "ok")
+        self.assertFalse(marker.exists())
+        (self.vault / "Projects" / "02 Beta" / "Tracker checklist.json").write_text("{nope")
+        st = self.status()["tracker"]
+        self.assertEqual(st["status"], "differs")
+        self.assertIn("not valid JSON", st["details"][0])
+        self.assertFalse(marker.exists())
+
+    def test_tracker_apply_runs_validate_and_reports_failure(self):
+        t = self.fake_tracker()
+        (t / "sync" / "validate.py").write_text("import sys\nprint('FAIL x')\nsys.exit(1)\n")
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t),
+                  "--set", "tracker.output=" + str(self.root / "out" / "d.json"))
+        call("apply", *self.v, home=self.home)
+        self.projects()
+        rc, out = call("apply", "tracker", *self.v, home=self.home)
+        self.assertEqual(rc, 1)
+        self.assertIn("FAILED validate.py", out)
+        self.assertFalse((self.root / "out" / "d.json").exists())
+
+    def test_clone_failure_is_reported_and_exits_nonzero(self):
+        bad = str(self.root / "no-such-repo")
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.repo_url=" + bad,
+                  "--set", "tracker.local_path=" + str(self.root / "t2"),
+                  "--set", "cli_hub.enabled=true", "--set", "cli_hub.repo_url=" + bad,
+                  "--set", "cli_hub.local_path=" + str(self.root / "h2"))
+        call("apply", *self.v, home=self.home)
+        self.projects()
+        rc, out = call("apply", "tracker", *self.v, home=self.home)
+        self.assertEqual(rc, 1)
+        self.assertIn("FAILED git clone", out)
+        rc, out = call("apply", "cli-hub", *self.v, home=self.home, osn="macos")
+        self.assertEqual(rc, 1)
+        self.assertIn("FAILED git clone", out)
+
+    def test_dry_run_wording_before_clone(self):
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.repo_url=https://example.com/x/y",
+                  "--set", "tracker.local_path=" + str(self.root / "t3"),
+                  "--set", "cli_hub.enabled=true", "--set", "cli_hub.repo_url=https://example.com/x/z",
+                  "--set", "cli_hub.local_path=" + str(self.root / "h3"))
+        rc, out = call("apply", "tracker", "cli-hub", "--dry-run", *self.v, home=self.home, osn="macos")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("tracker code not found", out)
+        self.assertNotIn("would no Package.swift", out)
+        self.assertNotIn("would NOTE", out)
+        self.assertFalse((self.root / "t3").exists())
+
+    def test_tracker_apply_stops_when_projects_folder_differs(self):
+        t = self.fake_tracker()
+        out = self.root / "out" / "d.json"
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t),
+                  "--set", "tracker.output=" + str(out), "--set", "projects_folder=Work")
+        (self.vault / "Projects" / "01 Alpha").mkdir(parents=True)
+        rc, text = call("apply", "tracker", *self.v, home=self.home)
+        self.assertIn("MANUAL", text)
+        self.assertFalse((self.vault / "Projects" / "01 Alpha" / "Tracker checklist.json").exists())
+        self.assertFalse(out.exists())
+
+    def test_viewer_instructions_bind_localhost_and_have_windows_line(self):
+        t = self.fake_tracker()
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t),
+                  "--set", "tracker.output=" + str(self.root / "out" / "d.json"))
+        call("apply", *self.v, home=self.home)
+        rc, out = call("apply", "tracker", *self.v, home=self.home)
+        self.assertIn("http.server --bind 127.0.0.1 8000", out)
+        self.assertIn("py -m http.server --bind 127.0.0.1 8000", out)
+        self.assertIn("copy ", out)
+
+    def test_cli_hub_missing_when_repo_url_set_but_not_cloned(self):
+        self.init("--set", "cli_hub.enabled=true", "--set", "cli_hub.repo_url=https://example.com/x/z",
+                  "--set", "cli_hub.local_path=" + str(self.root / "h4"))
+        rc, out = call("check", *self.v, "--json", home=self.home, osn="macos")
+        s = {x["id"]: x for x in json.loads(out)["steps"]}["cli-hub"]
+        self.assertEqual(s["status"], "missing")
+
     def test_template_shape(self):
         doc = json.loads((SKILL / "assets" / "tracker" / "Tracker checklist.json").read_text())
         self.assertEqual(doc["phase"], "active")

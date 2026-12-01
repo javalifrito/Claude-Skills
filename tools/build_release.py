@@ -16,6 +16,7 @@ Exit codes: 0 ok, 1 a SKILL.md has no `name:` matching its folder.
 import argparse
 import hashlib
 import re
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -25,6 +26,7 @@ FIXED_TIME = (1980, 1, 1, 0, 0, 0)
 EXCLUDE_NAMES = {"__pycache__", ".git", "dist", ".DS_Store", ".claude"}
 EXCLUDE_SUFFIXES = {".pyc", ".pyo"}
 FULL_TOP = ["skills", "packs", "tools"]
+# Included only when present (and, in a git checkout, tracked).
 FULL_FILES = ["shared-skills.json", "CATALOG.md", "SHARING.md", "README.md",
               "install.sh", "install.ps1", "LICENSE", "LICENSE.md", "LICENSE.txt"]
 
@@ -34,13 +36,31 @@ def skip(rel: Path) -> bool:
             or rel.suffix in EXCLUDE_SUFFIXES)
 
 
-def files_under(base: Path, root: Path):
-    """Sorted (posix name relative to root, absolute path) for files under base."""
+def tracked_files(root: Path):
+    """Set of git-tracked posix paths relative to root, or None when root is not in a git repo."""
+    try:
+        top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        if Path(top).resolve() != Path(root).resolve():
+            return None
+        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"],
+                             capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return {n.decode("utf-8", "surrogateescape") for n in out.split(b"\0") if n}
+
+
+def files_under(base: Path, root: Path, tracked=None):
+    """Sorted (posix name relative to root, absolute path) for files under base.
+    With `tracked` (a set of git paths) only tracked files are taken."""
     out = []
     for p in base.rglob("*"):
         rel = p.relative_to(root)
-        if p.is_file() and not skip(rel):
-            out.append((rel.as_posix(), p))
+        if not p.is_file() or skip(rel):
+            continue
+        if tracked is not None and rel.as_posix() not in tracked:
+            continue
+        out.append((rel.as_posix(), p))
     return sorted(out)
 
 
@@ -68,6 +88,7 @@ def skill_name(skill_md: Path):
 def build(out: Path, root: Path = ROOT):
     out.mkdir(parents=True, exist_ok=True)
     zips = []
+    tracked = tracked_files(root)
     skills_dir = root / "skills"
     for d in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
         md = d / "SKILL.md"
@@ -78,14 +99,15 @@ def build(out: Path, root: Path = ROOT):
             raise ValueError("{}: `name:` is {!r}, expected {!r}".format(
                 md.relative_to(root).as_posix(), name, d.name))
         dest = out / (d.name + ".zip")
-        write_zip(dest, files_under(d, skills_dir))  # names start with <skill>/
+        write_zip(dest, files_under(d, skills_dir, None if tracked is None else {
+            n[len('skills/'):] for n in tracked if n.startswith('skills/')}))  # names start with <skill>/
         zips.append(dest)
     entries = []
     for t in FULL_TOP:
         if (root / t).is_dir():
-            entries += files_under(root / t, root)
+            entries += files_under(root / t, root, tracked)
     for f in FULL_FILES:
-        if (root / f).is_file():
+        if (root / f).is_file() and (tracked is None or f in tracked):
             entries.append((f, root / f))
     full = out / "javali-skills-full.zip"
     write_zip(full, entries)

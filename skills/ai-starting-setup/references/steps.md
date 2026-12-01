@@ -263,7 +263,7 @@ git -C {{skills_path}} pull
 ```
 python3 {{skills_path}}/tools/sync_skills.py
 ```
-Audit every third-party skill before adding it.
+How the skills arrive: with the one-command installer from the repo README (it clones the repo and links every skill), or from the release zip (the full zip, offline). Both include `skill-reviewer` and `skill-security-audit`. Every new third-party skill goes through `skill-reviewer audit` (which runs `skill-security-audit`) first, and nothing is installed until the owner has seen the verdict.
 
 ## cli-hub
 ### Why
@@ -271,7 +271,7 @@ Every AI CLI (Claude, Codex, Gemini, Antigravity, Copilot) is started in a termi
 ### What it changes
 Clones the CLI Hub repo into `{{cli_hub_path}}` and, after your yes, builds `CLI Hub.app` there and copies it to `~/Applications`. It never uses sudo and never touches your vault.
 ### Do
-macOS only. First, check the Xcode Command Line Tools (the build needs them). If this prints a path, they are installed; if not, run `xcode-select --install` and wait:
+1. macOS only. First, check the Xcode Command Line Tools (the build needs them). If this prints a path, they are installed; if not, run `xcode-select --install` and wait:
 ```
 xcode-select -p
 ```
@@ -279,7 +279,7 @@ xcode-select -p
 ```
 {{setup}} init --set cli_hub.enabled=true --set cli_hub.repo_url=<repo address> --set cli_hub.local_path={{cli_hub_path}}
 ```
-3. Clone it (ask first). The script prints the build commands and does not run them:
+3. Audit first: the repo is third-party code that you will build and run. Run `skill-reviewer audit` on the exact commit (pin the full SHA) and show the owner the verdict. Only after a yes, clone it (the script prints the build commands and does not run them):
 ```
 {{setup}} apply cli-hub
 ```
@@ -296,21 +296,28 @@ Clones the tracker repo into `{{tracker_path}}` (Python standard library only, n
 ```
 {{setup}} init --set tracker.enabled=true --set tracker.repo_url=<repo address> --set tracker.local_path={{tracker_path}}
 ```
-2. Preview, then ask and run:
+2. Audit first: the tracker repo is code that `apply tracker` will run on your computer (its validator and index builder, with `python3 -I`). Before the first apply, audit the cloned code with `skill-reviewer audit` (mode `audit`, which runs `skill-security-audit`) on the exact commit, show the owner the verdict and ask. `check` never runs that code; it only tests that the files exist and parse as JSON. Then preview, ask and run:
 ```
 {{setup}} apply tracker --dry-run
 ```
 ```
 {{setup}} apply tracker
 ```
-3. Show the page (macOS, Linux, Windows with Python installed; use `py` on Windows). Copy the viewer next to the data file, then serve that folder:
+3. Show the page. Copy the viewer next to the data file, then serve that folder on this computer only (macOS, Linux):
 ```
 cp {{tracker_path}}/viewer/index.html "$(dirname {{tracker_output}})/"
 ```
 ```
-cd "$(dirname {{tracker_output}})" && python3 -m http.server
+cd "$(dirname {{tracker_output}})" && python3 -m http.server --bind 127.0.0.1 8000
 ```
-Open `http://localhost:8000`. Re-run `{{setup}} apply tracker` to refresh the data (or schedule it).
+Windows (cmd or PowerShell, Python installed):
+```
+copy "{{tracker_path}}\viewer\index.html" "{{tracker_output_dir}}"
+```
+```
+cd /d "{{tracker_output_dir}}" && py -m http.server --bind 127.0.0.1 8000
+```
+Open `http://127.0.0.1:8000`. Re-run `{{setup}} apply tracker` to refresh the data (or schedule it).
 4. Tell every LLM the rule: update the step's state in `Tracker checklist.json` when you start, block or finish work (format: `assets/tracker/CHECKLIST-FORMAT.md`).
 Folders starting with `98`, `95` or `.` are skipped. The tracker scans the vault folder named `Projects`.
 

@@ -24,8 +24,8 @@ Before installing anything third-party.
 
 ## Mode 2: `inventory <tool>`
 1. `python3 -I <skill-dir>/scripts/inventory.py --tool <codex|antigravity|claude|gemini|all>` prints the table (columns: Skill, Path, Source, Last useful, Verdict, Overlap or disposition). Verdict is `?`.
-2. Fill Source, Last useful (only with task evidence, else `Unknown`) and Verdict: KEEP+SHARE, DUPLICATE (same hash or already shared) or USELESS (unused, outdated, or worse than a shared skill). Decide; flag only real doubts.
-3. Move DUPLICATE and USELESS folders to `~/.agents/trash/<date>/`, add `README.txt` with the purge date.
+2. Fill Source, Last useful (only with task evidence, else `Unknown`) and Verdict: KEEP+SHARE, DUPLICATE (same hash or already shared) or USELESS (unused, outdated, or worse than a shared skill). Decide; flag only real doubts. Rows marked `HUB` (anything directly inside `~/.agents/skills`, the canonical copy) or `SYSTEM` (under a `.system` folder, a tool built-in) are never candidates: never trash them.
+3. Move DUPLICATE and USELESS folders (never HUB or SYSTEM rows) to `~/.agents/trash/<date>/`, add `README.txt` with the purge date.
 4. KEEP+SHARE goes to mode 3. Close out (below).
 
 ## Mode 3: `share <skill>`
@@ -42,6 +42,6 @@ Quality review of our own skill, by someone who did not build it.
 6. Output `PASS` or `FIX` with the list, and the "done when" checklist, each line with evidence (command and result): lint clean, public check clean, tests pass, flags as intended, CATALOG row present, tokens acceptable.
 
 ## Close-out
-One line per kept skill (what it is good for, when to avoid) in the vault `04 Knowledge/05 Skills learnings.md`. Find the vault from `brain_folder` in `.second-brain/config.json`; if there is no vault, skip and say so.
+One line per kept skill (what it is good for, when to avoid) in the vault `04 Knowledge/05 Skills learnings.md`. Find the vault: read `~/.second-brain/vault-path` first, then its `.second-brain/config.json` `brain_folder`; if neither resolves, skip and say so.
 
 Details and the verdict table format: `references/procedure.md`.

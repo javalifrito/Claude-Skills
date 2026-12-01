@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv"}
+SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", ".claude", "dist"}
 PLACEHOLDERS = {"user", "users", "you", "name", "me", "username", "yourname", "example", "x", "home", "someone"}
 DEFAULT_PATTERNS_FILE = "~/.second-brain/private-patterns.txt"
 
@@ -33,6 +33,12 @@ SECRETS = [
     ("long hex assignment", re.compile(r"[:=]\s*[\"']?[0-9a-fA-F]{32,}\b")),
     ("long base64 assignment", re.compile(r"[:=]\s*[\"']?[A-Za-z0-9+/]{40,}={0,2}[\"']?\s*$")),
 ]
+
+
+# A 40-hex value under ref/sha/commit (JSON or YAML) is a pinned git commit, not a secret.
+PINNED_COMMIT = re.compile(
+    r"(?i)[\"']?\b(ref|sha|commit)[\"']?\s*[:=]\s*[\"']?[0-9a-f]{40}[\"']?\s*,?\s*(#.*)?$")
+COMMIT_SENSITIVE = ("long hex assignment", "long base64 assignment")
 
 
 def load_patterns(patterns_file, extra, use_default):
@@ -73,7 +79,10 @@ def scan_text(text, user_patterns):
             for m in rx.finditer(line):
                 if m.group(1).lower() not in PLACEHOLDERS:
                     yield n, "home path", m.group(0)
+        pinned = bool(PINNED_COMMIT.search(line))
         for kind, rx in SECRETS:
+            if pinned and kind in COMMIT_SENSITIVE:
+                continue
             if rx.search(line):
                 yield n, "possible secret (" + kind + ")", "[redacted]"
         for kind, rx in user_patterns:
@@ -87,7 +96,8 @@ def scan_dir(root, user_patterns):
     hits = []
     files = [root] if root.is_file() else sorted(root.rglob("*"))
     for p in files:
-        if not p.is_file() or p.is_symlink() or SKIP_DIRS & set(p.parts):
+        rel_parts = p.relative_to(root).parts if root.is_dir() else ()
+        if not p.is_file() or p.is_symlink() or SKIP_DIRS & set(rel_parts):
             continue
         if not is_text(p):
             continue
