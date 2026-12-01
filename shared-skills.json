@@ -32,6 +32,38 @@
       "path": "skills/task-observer",
       "license": "CC-BY-4.0",
       "audit": "APPROVE WITH CONDITIONS 2026-12-01"
+    },
+    {
+      "name": "obsidian-markdown",
+      "repo": "https://github.com/obsidianmd/obsidian-skills",
+      "ref": "9c9560a870fd490b0e1a847f2c8401a50e2d931d",
+      "path": "plugins/obsidian/skills/obsidian-markdown",
+      "license": "MIT",
+      "audit": "APPROVE 2026-12-01"
+    },
+    {
+      "name": "obsidian-bases",
+      "repo": "https://github.com/obsidianmd/obsidian-skills",
+      "ref": "9c9560a870fd490b0e1a847f2c8401a50e2d931d",
+      "path": "plugins/obsidian/skills/obsidian-bases",
+      "license": "MIT",
+      "audit": "APPROVE 2026-12-01"
+    },
+    {
+      "name": "json-canvas",
+      "repo": "https://github.com/obsidianmd/obsidian-skills",
+      "ref": "9c9560a870fd490b0e1a847f2c8401a50e2d931d",
+      "path": "plugins/obsidian/skills/json-canvas",
+      "license": "MIT",
+      "audit": "APPROVE 2026-12-01"
+    },
+    {
+      "name": "obsidian-cli",
+      "repo": "https://github.com/obsidianmd/obsidian-skills",
+      "ref": "9c9560a870fd490b0e1a847f2c8401a50e2d931d",
+      "path": "plugins/obsidian/skills/obsidian-cli",
+      "license": "MIT",
+      "audit": "APPROVE 2026-12-01"
     }
   ]
 }
