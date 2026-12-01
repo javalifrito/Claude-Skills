@@ -36,6 +36,7 @@ ASSETS = SKILL / "assets"
 POINTER = Path("~/.second-brain/vault-path")
 MARK_START = "<!-- second-brain:start -->"
 MARK_END = "<!-- second-brain:end -->"
+RULES_POINTER = re.compile(r"01 LLM Rules/(\d\d )?Shared rules\.md")  # numbered or pre-numbering name
 PURGE_DAYS = 21
 
 # ---------------------------------------------------------------- config
@@ -64,10 +65,10 @@ LLM_WIRING = {  # tool -> (always-on rules file, folder that proves the tool is 
     "gemini-cli": ("~/.gemini/GEMINI.md", "~/.gemini"),
 }
 ADAPTERS = {  # llm -> adapter template (vault/__BRAIN__/01 LLM Rules/...)
-    "claude-code": "CLAUDE/Claude rules.md", "claude-ai": "CLAUDE/Claude rules.md",
-    "codex": "CHATGPT/ChatGPT rules.md", "chatgpt": "CHATGPT/ChatGPT rules.md",
-    "antigravity": "GEMINI/Gemini rules.md", "gemini-cli": "GEMINI/Gemini rules.md",
-    "gemini-app": "GEMINI/Gemini rules.md",
+    "claude-code": "07 Claude rules.md", "claude-ai": "07 Claude rules.md",
+    "codex": "08 OpenAI rules.md", "chatgpt": "08 OpenAI rules.md",
+    "antigravity": "09 Google rules.md", "gemini-cli": "09 Google rules.md",
+    "gemini-app": "09 Google rules.md",
 }
 
 
@@ -188,9 +189,52 @@ def templates(sub: str) -> List[Path]:
     return sorted(p for p in root.rglob("*") if p.is_file() and p.name != ".gitkeep")
 
 
+def legacy_pairs() -> List[Tuple[str, str]]:
+    """(old, new) template paths from assets/layout/*.json: names older versions of this skill used."""
+    out: List[Tuple[str, str]] = []
+    for f in sorted((ASSETS / "layout").glob("*.json")):
+        out += [(o, n) for o, n in json.loads(f.read_text(encoding="utf-8")).get("renames", [])]
+    return out
+
+
+def old_name(rel: str) -> str:
+    """Undo every rename in the layout maps (a folder and a file inside it may both have been renamed)."""
+    pairs = legacy_pairs()
+    for _ in range(len(pairs) + 1):
+        for old, new in pairs:
+            if rel == new or rel.startswith(new + "/"):
+                rel = old + rel[len(new):]
+                break
+        else:
+            break
+    return rel
+
+
+def legacy_file(src: Path, ctx: Ctx) -> Optional[Path]:
+    """The user's file under an old name for this template, if it exists (so it is renamed, never duplicated)."""
+    try:
+        rel = src.relative_to(ASSETS / "vault").as_posix()
+    except ValueError:
+        return None
+    old = old_name(rel)
+    if old == rel:
+        return None
+    cand = ctx.vault / ctx.render_path(old)
+    return cand if cand.exists() else None
+
+
+def rename_hint(ctx: Ctx) -> str:
+    return 'python3 "%s" --vault "%s" --brain "%s" --map "%s"' % (
+        SKILL / "scripts" / "rename_layout.py", ctx.vault, ctx.cfg["brain_folder"], ASSETS / "layout" / "numbering-v1.json")
+
+
 def file_status(src: Path, dst: Path, ctx: Ctx) -> R:
-    """missing | ok | differs (template ## headings absent from the existing file)."""
+    """missing | ok | differs (template ## headings absent, or the file still has an old name)."""
     if not dst.exists():
+        old = legacy_file(src, ctx)
+        if old is not None:
+            return "differs", ["%s has an old name (new: %s); rename every old name at once, dry run first: %s" % (
+                old.relative_to(ctx.vault), dst.name, rename_hint(ctx))]
         return "missing", [str(dst.relative_to(ctx.vault)) if ctx.vault in dst.parents else str(dst)]
     if src.suffix != ".md":
         return "ok", []
@@ -256,6 +300,9 @@ def sync_files(ctx: Ctx, pairs: List[Tuple[Path, Path]], dry: bool, fix: bool, r
     for src, dst in pairs:
         text = ctx.render(src.read_text(encoding="utf-8"))
         st, _ = file_status(src, dst, ctx)
+        if not dst.exists() and legacy_file(src, ctx) is not None:
+            log.append("keep %s: old name, rename it with rename_layout.py (never duplicated)" % legacy_file(src, ctx))
+            continue
         if st == "missing":
             write_new(dst, text, dry, log)
         elif st == "differs" and replace:
@@ -377,7 +424,7 @@ def s_wiring(ctx: Ctx) -> R:
             res.append(("missing", [str(f)]))
         else:
             t = f.read_text(encoding="utf-8", errors="ignore")
-            if MARK_START in t or "01 LLM Rules/Shared rules.md" in t:
+            if MARK_START in t or RULES_POINTER.search(t):
                 res.append(("ok", []))
             else:
                 res.append(("differs", ["%s has no pointer to the vault rules" % f]))
@@ -393,7 +440,7 @@ def a_wiring(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> N
             write_new(f, block, dry, log)
             continue
         t = f.read_text(encoding="utf-8", errors="ignore")
-        if (MARK_START in t or "01 LLM Rules/Shared rules.md" in t) or not fix:
+        if (MARK_START in t or RULES_POINTER.search(t)) or not fix:
             continue
         log.append("append pointer block to %s" % f)
         if not dry:
@@ -639,13 +686,13 @@ def s_backup(ctx: Ctx) -> R:
     if drive_root(ctx) is None:
         res.append(("manual", ["Google Drive for desktop folder not found (install it, or set backup.drive_root)"]))
     res += [bin_status(ctx, ["vault_backup.py", "vault-backup.sh"]), sched_status(ctx, "vault-backup")]
-    log = ctx.vault / ctx.cfg["brain_folder"] / "06 Bridge" / "Backup log.md"
+    log = ctx.vault / ctx.cfg["brain_folder"] / "06 Bridge" / "05 Backup log.md"
     if not log.exists():
-        res.append(("manual", ["no backup has run yet (Backup log.md missing)"]))
+        res.append(("manual", ["no backup has run yet (05 Backup log.md missing)"]))
     else:
         runs = [l for l in log.read_text(encoding="utf-8", errors="ignore").splitlines() if l.startswith("### ")]
         if runs and "FAILED" in runs[0]:
-            res.append(("differs", ["last backup FAILED: read Backup log.md"]))
+            res.append(("differs", ["last backup FAILED: read 05 Backup log.md"]))
     return worst(res)
 
 

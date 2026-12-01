@@ -10,8 +10,8 @@ Every project starts with three roles. Never the same session as developer and r
 
 ## Kickoff
 1. Read the project's `00 Start here.md` and its open `91 Findings.md` lines.
-2. Brief: goal, context, constraints, done-when (`04 Knowledge/Templates.md`).
-3. Split into chunks, each with a model tier (`Model map.md`, after the Model check in Shared rules), a role and a skill.
+2. Brief: goal, context, constraints, done-when (`04 Knowledge/03 Templates.md`).
+3. Split into chunks, each with a model tier (`05 Model map.md`, after the Model check in Shared rules), a role and a skill.
 4. **Skills first:** a script, then an existing skill, then a new skill, then an extra agent.
 5. The orchestrator decides whether more is needed to go faster or better: extra developers, extra skills, a research helper, or parallel work. It states the gain, the extra cost and how it runs on the tool in use (below). Parallel work needs the owner's yes.
 6. Write the plan in the project's State block.
@@ -23,7 +23,7 @@ Pick the cheapest way your tool offers that keeps quality:
 | Keep big searches or logs out of the main context | one read-only sub-agent | a separate chat, paste back the summary |
 | Two independent chunks at once | parallel sub-agents on separate branches or worktrees | separate threads or chats, one per chunk |
 | A fresh-eyes review | a reviewer sub-agent or separate session | a new chat with only the brief and the result |
-| A task another vendor does better or cheaper | hand it over with a brief (`Templates.md`) and a Requests entry | same |
+| A task another vendor does better or cheaper | hand it over with a brief (`03 Templates.md`) and a Requests entry | same |
 Multi-agent runs cost many times the tokens of one chat: use them only when the time saved is worth it.
 
 ## The loop

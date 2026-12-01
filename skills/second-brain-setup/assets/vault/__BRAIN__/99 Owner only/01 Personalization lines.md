@@ -7,7 +7,7 @@ Paste each line into that app's personalization box once. Each one points to the
 ## Claude (claude.ai: web, desktop, phone)
 Settings → Profile → "What personal preferences should Claude consider":
 ```
-Before any work, read in my Obsidian vault (local folder, or GitHub {{github_repo}}): 00 Start here.md, {{brain}}/01 LLM Rules/Shared rules.md, Autonomy and consent.md and CLAUDE/Claude rules.md, then the project's 00 Start here.md. Merge your own PRs when checks pass; ask me only for secrets, production, money, irreversible, public or security steps.
+Before any work, read in my Obsidian vault (local folder, or GitHub {{github_repo}}): 00 Start here.md, {{brain}}/01 LLM Rules/01 Shared rules.md, 02 Autonomy and consent.md and 07 Claude rules.md, then the project's 00 Start here.md. Merge your own PRs when checks pass; ask me only for secrets, production, money, irreversible, public or security steps.
 ```
 
 ## ChatGPT and Codex cloud

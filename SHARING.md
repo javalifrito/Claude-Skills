@@ -61,4 +61,4 @@ During any project, in any tool. Example: Codex finds a good web skill while bui
 
 ## Learnings
 
-What each skill is good for, where it fails, what to avoid and when to use it lives in the **private vault**, `Javali's Brain/04 Knowledge/Skills learnings.md`, not in this public repo. Every LLM adds a line after a task where a skill helped or failed. The weekly audit reads it and proposes Keep, Tweak or Retire for each skill.
+What each skill is good for, where it fails, what to avoid and when to use it lives in the **private vault**, `Javali's Brain/04 Knowledge/05 Skills learnings.md`, not in this public repo. Every LLM adds a line after a task where a skill helped or failed. The weekly audit reads it and proposes Keep, Tweak or Retire for each skill.

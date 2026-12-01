@@ -25,4 +25,4 @@ One short message: the action, the risk, your recommendation, and a yes/no. One 
 - Some tools show their own confirmation pop-ups (for example before a merge). That is the tool, not a rule: treat this file as the owner's answer once the tool allows it.
 
 ## 5. Where personalization lives
-- Every LLM: `Shared rules.md` + this file. Per tool: `CLAUDE/`, `CHATGPT/`, `GEMINI/`. Task-specific: `<TOOL>/<task>.md`, linked from that tool's rules file.
+- Every LLM: `01 Shared rules.md` + this file. Per tool: `CLAUDE/`, `CHATGPT/`, `GEMINI/`. Task-specific: `<TOOL>/<task>.md`, linked from that tool's rules file.

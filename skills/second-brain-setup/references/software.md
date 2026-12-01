@@ -100,4 +100,4 @@ gemini --version
 ```
 
 ## other LLM tools
-Any tool that reads `AGENTS.md` or Agent Skills works the same way. Add its settings file to the user's notes with `01 LLM Rules/_Adapter template.md`.
+Any tool that reads `AGENTS.md` or Agent Skills works the same way. Add its settings file to the user's notes with `01 LLM Rules/06 Adapter template.md`.
