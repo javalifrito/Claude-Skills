@@ -1,6 +1,6 @@
 #!/bin/bash
 # Two-way sync: Obsidian vault <-> its private GitHub repo. Keeps BOTH versions on conflict.
-# Installed by second-brain-setup (source: assets/automations/vault-sync.sh). Zero tokens.
+# Installed by ai-starting-setup (source: assets/automations/vault-sync.sh). Zero tokens.
 V="{{vault}}"
 LOG="{{log_dir}}/vault-sync.log"
 LAST="{{log_dir}}/vault-sync-last.txt"

@@ -1,9 +1,11 @@
 ---
-name: second-brain-setup
+name: ai-starting-setup
 description: Set up, check or repair a multi-LLM second brain in Obsidian (vault folders, shared rules for every LLM, GitHub sync, Google Drive backup, health alerts, shared skills). Use when someone wants to start a second brain from zero, rebuild one, or check that theirs is complete.
 ---
 
-# Second brain setup
+# Ai-Starting-Setup
+
+*(Folder and skill id: `ai-starting-setup`. Formerly `second-brain-setup`.)*
 
 Guides a person, step by step, to a second brain that every LLM tool shares: one Obsidian vault with shared rules, three copies (computer, private GitHub repo, Google Drive backup), zero-token sync and backup jobs with alerts, and one shared copy of every skill. It works from any LLM tool that can run a terminal command (Claude Code, Codex, Antigravity, Gemini CLI, and others). Tools without a terminal follow `references/steps.md` by hand.
 
@@ -49,18 +51,21 @@ On Windows use `py` instead of `python3`. After step 2 the vault path is remembe
 |---|---|---|
 | 1 | `software`: Obsidian, git, Python, GitHub CLI, Google Drive, the user's LLM tools | No: guide the install (`references/software.md`) |
 | 2 | `config`: names and choices | `init` |
-| 3 | `folders`: vault skeleton, one `00 Start here.md` per folder | yes |
-| 4 | `rules`: Shared rules, Autonomy and consent, Operating model, Model map, one rules file per LLM family | yes |
-| 5 | `knowledge`: Templates, logs, playbooks (restore, trash, shared skills), Bridge files | yes |
-| 6 | `trash`: dated trash and purge check | yes |
-| 7 | `llm-wiring`: each LLM tool loads the vault rules; paste lines for chat apps | yes (asks first) |
-| 8 | `git-local`: vault becomes a git repo with a secret scan before every commit | yes |
-| 9 | `github`: private GitHub repo + secret scan on GitHub | partly: the user creates the repo |
-| 10 | `sync-job`: vault and GitHub kept in step every 5 minutes | yes (asks first) |
-| 11 | `backup-job`: hourly Google Drive backup, 30 days of versions | yes (asks first) |
-| 12 | `health-check`: problems show up as a note in the Inbox | with step 11 |
-| 13 | `shared-skills`: one copy of every skill for every LLM tool | yes (asks first) |
-| 14 | `projects`: first project folder with State block and Findings | yes |
+| 3 | `organization`: explain each organization rule; the user accepts them or types their own scheme, which then drives everything after | `init` + yes |
+| 4 | `folders`: vault skeleton, one `00 Start here.md` per folder | yes |
+| 5 | `rules`: Shared rules, Autonomy and consent, Operating model, Model map, one rules file per LLM family | yes |
+| 6 | `knowledge`: Templates, logs, playbooks (restore, trash, shared skills) | yes |
+| 7 | `handoffs`: how LLMs hand work to each other (handoff page, Requests, Change log, Findings). A swappable module | yes |
+| 8 | `trash`: dated trash and purge check | yes |
+| 9 | `llm-wiring`: each LLM tool loads the vault rules; paste lines for chat apps | yes (asks first) |
+| 10 | `git-local`: vault becomes a git repo with a secret scan before every commit | yes |
+| 11 | `github`: private GitHub repo + secret scan on GitHub | partly: the user creates the repo |
+| 12 | `sync-job`: vault and GitHub kept in step every 5 minutes | yes (asks first) |
+| 13 | `backup-job`: hourly Google Drive backup, 30 days of versions | yes (asks first) |
+| 14 | `health-check`: problems show up as a note in the Inbox | with step 13 |
+| 15 | `shared-skills`: one copy of every skill for every LLM tool | yes (asks first) |
+| 16 | `projects`: first project folder with State block and Findings | yes |
+| 17 | `admin-project`: one "Brain & System Admin" project in the user's main LLM (Second Brain admin + Skills install/sync threads, weekly audit as a scheduled run) | writes the note; the user creates the project |
 
 3. Finish with `check`. Everything should read OK, OFF, or MANUAL with a reason the user accepted. Show the final table, then point to `99 Owner only/01 Personalization lines.md` for the chat apps.
 
@@ -74,4 +79,5 @@ Every note and folder is numbered (`NN Name`, lower = read first; `00 Start here
 - `references/steps.md`: every step, why and how, with manual instructions for macOS, Linux and Windows.
 - `references/software.md`: what to install, from where, and how to check it.
 - `references/config.md`: every setting and its default.
+- `references/description.md`: full description of every step, what it creates and never does, and the optional HUD mod.
 - `assets/`: templates the script copies (notes, automation scripts, scheduler files).

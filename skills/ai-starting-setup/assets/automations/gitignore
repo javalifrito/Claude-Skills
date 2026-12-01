@@ -1,4 +1,4 @@
-# second-brain-setup: never sync secrets, local state or OS clutter
+# ai-starting-setup: never sync secrets, local state or OS clutter
 .obsidian/workspace*.json
 .DS_Store
 .trash/

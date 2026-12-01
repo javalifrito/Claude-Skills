@@ -34,9 +34,42 @@ Then write the answers (example; replace the values):
 ```
 All keys: `references/config.md`. Run `init` again any time to change one.
 
+## organization
+### Why
+A vault stays easy to use only if everything is named and placed the same way, by you and by every LLM. This step explains the default organization rules one by one, so you can accept them or write your own scheme. Your choice is saved and every later step, and every LLM, follows it.
+### Do
+1. Show the user the default rules, one short paragraph each, with the "Why" of each (they are in this skill: `assets/vault/__BRAIN__/01 LLM Rules/10 Organization rules.md`, section "Default rules"):
+   1. Numbers give a reading order (`NN Name`, lower = read first)
+   2. `00 Start here.md` first in every folder
+   3. 01-89 = content, next free number, never renumber
+   4. 90-99 = background slots at the bottom (90 Bridge, 91 Findings, 95 Archive, 98 Trash, 99 not edited by LLMs)
+   5. One trash for the whole vault, dated, with a purge date
+   6. What is never numbered (code, tool file names, dated files, script alerts)
+   7. Group at about 10 items
+   8. Rules files follow the tool family (Claude, OpenAI, Google)
+   9. Code lives outside the vault
+2. Ask: "Keep these rules, or describe how you would like it organized?" Wait for the answer.
+3. If they accept:
+```
+{{setup}} init --set organization.choice=default
+```
+4. If they describe their own scheme, write it back to them in a few clear lines, confirm, then save it (replace the text; keep it on one line):
+```
+{{setup}} init --set organization.choice=custom --set organization.custom="<their scheme in one paragraph>"
+```
+   If their scheme says "no numbers", also run:
+```
+{{setup}} init --set organization.numbering=false
+```
+5. Write the rules note:
+```
+{{setup}} apply organization
+```
+Later changes: run `init` again and `apply organization --replace` (the old note goes to trash). If the new scheme renames existing notes, write a rename map and use `scripts/rename_layout.py` (dry run first).
+
 ## folders
 ### Why
-One fixed layout means every LLM finds things in the same place. Numbered folders sort by importance, and each folder has a `00 Start here.md` that says what belongs there, so an LLM never guesses.
+One fixed layout means every LLM finds things in the same place. Names follow the organization rules you chose in the previous step, and each folder has a `00 Start here.md` that says what belongs there, so an LLM never guesses.
 ### Do
 1. Preview, then create (existing files are never touched):
 ```
@@ -61,11 +94,20 @@ If the check says DIFFERS, the user already has these files with other sections.
 
 ## knowledge
 ### Why
-Shared memory between LLMs: a Change log of every edit, Requests for handoffs between LLMs, Findings for improvement ideas, a Decisions log, Lessons, Skills learnings, and playbooks for restoring a backup, using the trash and syncing skills.
+Shared memory between LLMs: a Decisions log, Lessons, Skills learnings, templates, and playbooks for restoring a backup, using the trash and syncing skills.
 ### Do
 ```
 {{setup}} apply knowledge
 ```
+
+## handoffs
+### Why
+Several LLMs work on the same vault, often one after another. The Bridge folder is how they hand work over without you repeating yourself: a handoff page every LLM reads, Requests (asks and handoffs between LLMs), a Change log of every edit, Findings for ideas and an Audit log. This is a module: how LLMs talk to each other is still improving, so a better method later replaces only this folder and one Shared rules section.
+### Do
+```
+{{setup}} apply handoffs
+```
+Show the user `{{bridge}}/01 LLM handoff.md` and the prompt at its top: it is what they say to any LLM to start it on the vault.
 
 ## trash
 ### Why
@@ -231,6 +273,20 @@ Every project gets the same small frame: a State block at the top of its `00 Sta
 {{setup}} apply projects
 ```
 For existing projects that lack the State block, show the user the list and add the block (`{{brain}}/04 Knowledge/03 Templates.md`) with their OK. New project later: make a folder `{{projects}}/NN <name>/`, then run the same command.
+
+## admin-project
+### Why
+The system needs upkeep like any project: tidy notes, triage ideas, keep skills current, check health weekly. One admin project in your main LLM does that, working exactly like your other projects: an organizer, one standing thread or chat per job (Second Brain admin, Skills install and sync), and a weekly audit that runs on a schedule instead of being a third chat.
+### Do
+1. Ask which LLM is their main one (where they start most work), then save it and the project name (default "Brain & System Admin"):
+```
+{{setup}} init --set admin_project.main_llm=<claude-ai|claude-code|codex|antigravity|chatgpt|gemini-app> --set admin_project.name="Brain & System Admin"
+```
+2. Write the setup note with the instructions and starter prompts:
+```
+{{setup}} apply admin-project
+```
+3. Open `{{brain}}/99 Owner only/02 Admin project.md` with the user and walk through the section for their main LLM: create the project, paste the instructions, start the two standing threads with their starter prompts, and create the weekly audit as a scheduled task. Each item is in its own copy box.
 
 ## finish
 ### Why

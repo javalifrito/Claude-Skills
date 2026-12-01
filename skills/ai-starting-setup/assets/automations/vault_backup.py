@@ -220,7 +220,7 @@ def stored_block(target, files_n, run):
 
 LOG_HEADER = """# Backup log
 
-Written by `vault_backup.py` (second-brain-setup, runs hourly). Don't edit by hand.
+Written by `vault_backup.py` (ai-starting-setup, runs hourly). Don't edit by hand.
 One entry per run that found changes or failed, newest first. Full file lists: `manifests/<stamp>.json` in the backup root.
 To restore anything: `{{brain}}/04 Knowledge/06 Playbooks/01 Restore from backup.md`.
 

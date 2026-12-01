@@ -30,7 +30,7 @@ Read this first, then your tool's rules file, then the project's `00 Start here.
 ## Folders
 - `{{brain}}/` = rules and knowledge only. `{{projects}}/NN <project>/` = all project notes.
 - Code lives outside the vault (`~/Projects/<repo>`, own GitHub repo); the vault project folder keeps notes plus a link.
-- Number every folder; ONE `00 Start here.md` per folder level; update it when you add a folder.
+- Organize by [Organization rules](10%20Organization%20rules.md) (numbering, background slots, trash, renaming). ONE `00 Start here.md` per folder level; update it when you add anything.
 - Trash, not delete. Unsure where a note goes: `{{brain}}/05 Inbox/`.
 - Record cross-project decisions in `{{brain}}/04 Knowledge/01 Decisions log.md`.
 - Client work: one private repo per client; folder suffix ` [client]` (never synced or backed up with the vault).
@@ -50,7 +50,8 @@ Read this first, then your tool's rules file, then the project's `00 Start here.
 ## Resources and costs
 - Every hired resource (server, tool, subscription, API) gets a row in `{{brain}}/02 Resources/03 Global resources.md`. Paid resources only with the owner's explicit yes.
 
-## Bridge
+## Bridge (handoffs between LLMs)
+- How LLMs hand work to each other: `{{bridge}}/01 LLM handoff.md`. This part is a module: when a better way for LLMs to talk is adopted, only `{{bridge}}/` and this section change.
 - **Sync first.** Work on the newest copy: on the computer the sync job runs every few minutes; in a cloud session `git pull` the vault repo first and push when done. Never sync or back up by hand.
 - After EVERY vault change, add one line to `{{bridge}}/03 Change log.md` (newest first).
 - Shared areas (`{{brain}}/` rules and structure, `00 Start here.md` outside your project, new top-level folders): file a request in `{{bridge}}/02 Requests.md` instead of changing them.

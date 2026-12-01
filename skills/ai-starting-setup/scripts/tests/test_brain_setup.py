@@ -1,6 +1,6 @@
 """Tests for brain_setup.py: fresh setup, idempotence, never overwrite, explain toggle, public safety.
 
-Run: python3 -m unittest discover -s skills/second-brain-setup/scripts/tests
+Run: python3 -m unittest discover -s skills/ai-starting-setup/scripts/tests
 """
 import contextlib
 import io
@@ -39,7 +39,8 @@ class Base(unittest.TestCase):
 
     def init(self, *extra):
         return call("init", *self.v, "--set", "owner_name=Alex", "--set", "brain_folder=Alex's Brain",
-                    "--set", "llms=claude-code,codex", "--set", "skills.enabled=false", *extra, home=self.home)
+                    "--set", "llms=claude-code,codex", "--set", "skills.enabled=false",
+                    "--set", "organization.choice=default", *extra, home=self.home)
 
     def status(self):
         rc, out = call("check", *self.v, "--json", home=self.home)
@@ -64,7 +65,10 @@ class FreshSetup(Base):
                     "01 LLM Rules/07 Claude rules.md", "01 LLM Rules/08 OpenAI rules.md",
                     "06 Bridge/03 Change log.md", "04 Knowledge/06 Playbooks/01 Restore from backup.md"]:
             self.assertTrue((brain / rel).exists(), rel)
-        self.assertFalse((brain / "01 LLM Rules/GEMINI").exists())  # gemini not chosen
+        self.assertFalse((brain / "01 LLM Rules/09 Google rules.md").exists())  # gemini not chosen
+        for rel in ["01 LLM Rules/10 Organization rules.md", "06 Bridge/01 LLM handoff.md", "99 Owner only/02 Admin project.md"]:
+            self.assertTrue((brain / rel).exists(), rel)
+        self.assertIn("Brain & System Admin", (brain / "99 Owner only/02 Admin project.md").read_text())
         self.assertTrue((self.vault / "Projects/01 Second Brain/91 Findings.md").exists())
         self.assertTrue((self.vault / ".githooks/pre-commit").exists())
         self.assertIn("second-brain:start", (self.home / ".claude/CLAUDE.md").read_text())
@@ -72,7 +76,7 @@ class FreshSetup(Base):
         self.assertIn("Alex", text)
         self.assertNotIn("{{", text)
         st = self.status()
-        for sid in ["config", "folders", "rules", "knowledge", "trash", "git-local", "projects"]:
+        for sid in ["config", "organization", "folders", "rules", "knowledge", "handoffs", "trash", "git-local", "projects"]:
             self.assertEqual(st[sid]["status"], "ok", (sid, st[sid]))
         rc, out = call("apply", *self.v, home=self.home)
         self.assertEqual(out.count("nothing to do"), len(bs.SAFE_DEFAULT), out)
@@ -275,3 +279,30 @@ OLD = {"rules": "01 LLM Rules/" + _S, "claude": "01 LLM Rules/" + "CLAUDE/Claude
        "link": "Playbooks/" + "Restore%20from%20backup.md", "log": "Change" + " log.md"}
 NEW = {"rules": "01 LLM Rules/01 " + _S, "claude": "01 LLM Rules/07 Claude" + " rules.md",
        "link": "06%20Playbooks/01%20Restore%20from%20backup.md", "log": "03 Change" + " log.md"}
+
+
+class Organization(Base):
+    def test_not_chosen_is_manual_and_writes_nothing(self):
+        call("init", *self.v, "--set", "owner_name=Alex", "--set", "skills.enabled=false", home=self.home)
+        self.assertEqual(self.status()["organization"]["status"], "manual")
+        call("apply", "organization", *self.v, home=self.home)
+        self.assertFalse(list(self.vault.rglob("*Organization rules.md")))
+
+    def test_custom_scheme_is_written_and_numbering_off_gives_classic_names(self):
+        call("init", *self.v, "--set", "owner_name=Alex", "--set", "brain_folder=Brain", "--set", "skills.enabled=false",
+             "--set", "llms=claude-code", "--set", "organization.choice=custom",
+             "--set", "organization.custom=Folders by area, no numbers, archive yearly",
+             "--set", "organization.numbering=false", home=self.home)
+        call("apply", *self.v, home=self.home)
+        rules = self.vault / "Brain/01 LLM Rules"
+        org = (rules / "Organization rules.md").read_text()
+        self.assertIn("Folders by area, no numbers, archive yearly", org)
+        self.assertIn("Custom", org)
+        self.assertTrue((rules / "Shared rules.md").exists())
+        self.assertTrue((rules / "CLAUDE/Claude rules.md").exists())
+        self.assertFalse((rules / "01 Shared rules.md").exists())
+        self.assertIn("(Organization%20rules.md)", (rules / "Shared rules.md").read_text())
+        self.assertNotIn("10 Organization rules", (rules / "Shared rules.md").read_text())
+        st = self.status()
+        for sid in ["organization", "folders", "rules", "knowledge", "handoffs"]:
+            self.assertEqual(st[sid]["status"], "ok", (sid, st[sid]))

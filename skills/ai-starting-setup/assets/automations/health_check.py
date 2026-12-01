@@ -74,7 +74,7 @@ def report(vault, logs, problems, now):
     if problems:
         alert.parent.mkdir(parents=True, exist_ok=True)
         body = ["# Vault automations need attention (" + stamp + " UTC)", "",
-                "Zero-token health check. Fix guide: second-brain-setup skill, references/steps.md (or run brain_setup.py check).", ""]
+                "Zero-token health check. Fix guide: ai-starting-setup skill, references/steps.md (or run brain_setup.py check).", ""]
         alert.write_text("\n".join(body + ["- " + p for p in problems]) + "\n", encoding="utf-8")
     elif alert.exists():
         day = now.astimezone().strftime("%Y-%m-%d")
