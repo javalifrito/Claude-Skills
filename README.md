@@ -36,7 +36,7 @@ irm https://raw.githubusercontent.com/javalifrito/javali-skills/main/install.ps1
 
 **Next step:** open your LLM tool in your vault folder and say "run the ai-starting-setup skill". Or run `python3 ~/Projects/javali-skills/skills/ai-starting-setup/scripts/brain_setup.py check`.
 
-Maintainers: `python3 tools/build_release.py --out dist` builds the zips; pushing a `v*` tag publishes them as a GitHub release.
+Maintainers: `python3 tools/build_release.py --out dist` builds the zips; pushing a `v*` tag, or publishing a release with a new `v*` tag in the GitHub app, attaches them to that release.
 
 ## Skills
 
