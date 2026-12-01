@@ -25,8 +25,7 @@ Tools: CL = Claude (Code + claude.ai), CX = Codex/ChatGPT, AG = Antigravity / Ge
 
 ## Install
 
-**Mac (all tools at once, one copy): see [SHARING.md](SHARING.md).** `python3 tools/sync_skills.py` links every skill into Claude Code, Codex, Antigravity and Gemini CLI. The table below is the manual way, for one skill or one tool.
-
+**One command, or one zip: see [README.md](README.md#install).** `install.sh` / `install.ps1` install every skill; per-skill zips and `javali-skills-full.zip` are on the latest release. Mac manual sync: [SHARING.md](SHARING.md). The table below is the manual way, for one skill or one tool.
 
 | Tool | User / global | Project |
 |---|---|---|
