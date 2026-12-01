@@ -3,6 +3,14 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # Also works when the owner makes the release in the GitHub app or website
+  # (Releases > Draft a new release > new tag vX.Y.Z > Publish): zips are attached to it.
+  release:
+    types: [published]
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -26,7 +34,12 @@ jobs:
           done
       - name: Build
         run: python tools/build_release.py --out dist --version "$GITHUB_REF_NAME"
-      - name: Create release
+      - name: Create the release or attach the zips to it
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
+          fi
