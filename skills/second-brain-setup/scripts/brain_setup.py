@@ -560,10 +560,10 @@ def sched_apply(ctx: Ctx, job: str, dry: bool, log: List[str]) -> None:
             line = "%s /bin/bash '%s' >/dev/null 2>&1 # second-brain:%s" % (every, script, job)
             log.append("crontab add: " + line)
             if not dry:
-                base = cur + "\n" if code == 0 and cur else ""
+                base = cur.rstrip("\n") + "\n" if code == 0 and cur.strip() else ""
                 run(["crontab", "-"], inp=base + line + "\n")
     else:
-        bash = r"C:\Program Files\Git\bin\bash.exe"
+        bash = shutil.which("bash") or r"C:\Program Files\Git\bin\bash.exe"
         sc = "MINUTE /MO %d" % mins if mins < 60 else "HOURLY"
         log.append('MANUAL (PowerShell): schtasks /Create /F /SC %s /TN "SecondBrain\\%s" /TR "\\"%s\\" -l \\"%s\\""'
                    % (sc, job, bash, script.as_posix()))

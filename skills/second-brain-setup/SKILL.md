@@ -32,7 +32,7 @@ On Windows use `py` instead of `python3`. After step 2 the vault path is remembe
 | `check` | Status of every step: OK, MISSING, DIFFERS, MANUAL (needs the user), OFF (turned off in config), BLOCKED (an earlier step is missing). Ends with the next step to do |
 | `guide <step>` | The step's instructions (why + what to do). With no step: the first one still to do |
 | `init --set key=value ...` | Writes the user's names and choices (`references/config.md`) |
-| `apply` | Creates what is missing in the vault and the LLM rule pointers. Never touches existing files |
+| `apply` | Creates what is missing in the vault, the LLM rule pointers and a local git repo with the secret scan (nothing leaves the computer). Never touches existing files |
 | `apply <step> ...` | Same for named steps. Jobs, GitHub and skills steps run only when named |
 | `apply <step> --fix` | Also adds missing lines (`.gitignore`, pointers) or writes suggested versions of notes to `05 Inbox/setup proposals/` |
 | `apply <step> --replace` | Replaces differing notes; the old copy goes to the dated trash first |
