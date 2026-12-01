@@ -8,6 +8,26 @@ Standing consent from the owner ({{owner}}). It applies in every project and eve
 - Install dev dependencies inside a project, run tests, builds, linters and read-only queries.
 - Choose the approach, the model tier and the file location inside your project.
 
+## 1b. Project start: ask what you may do on the owner's behalf
+At the start of **every new project** (and when a project's work changes kind), before the first task:
+1. List the actions on the owner's behalf that this project's work will likely need, from the menu below plus anything specific you foresee. Leave out what the project will clearly never need.
+2. Show it as **one checklist** the owner can tick: a multi-select card or decision UI where the platform has one, otherwise a Markdown list with `[ ]` boxes the owner edits, or numbered options to reply with. Pre-tick your recommendation; one line of risk per item.
+3. Save the answer in the project's `00 Start here.md` under `## Delegations` (template: `04 Knowledge/03 Templates.md`, "Delegations block") with the date. Every LLM in that project reads and follows it. It adds to section 1 and never overrides a section 2 item the owner did not tick.
+4. Ask once. Later changes come only from the owner; record them with a new date.
+
+Menu (tick per project):
+- [x] Always on, section 1 (pre-ticked, not part of the choice): merge my own PRs when checks pass; create, rename and move files inside the project
+- [ ] Create repositories (private by default) and attach them to the project
+- [ ] Rename repositories
+- [ ] Rename or move files and folders vault-wide or across projects (with `rename_layout.py`)
+- [ ] Create, rename or close issues, labels, milestones and release tags
+- [ ] Publish a release or zip download (public: counts as exposure, section 2.5)
+- [ ] Install, update or remove skills after a `skill-reviewer` audit
+- [ ] Schedule jobs (cron, launchd, scheduled cloud runs)
+- [ ] Spend up to a stated cap (amount, service, period)
+- [ ] Send messages or posts outside the project (to whom, where)
+- [ ] Other: <the owner's words>
+
 ## 2. Stop and ask the owner first
 1. **Secrets:** reading, writing, moving or rotating any credential, key or token.
 2. **Production:** deploying or changing anything live (servers, bots, sends to real people).

@@ -56,12 +56,38 @@ DEFAULTS: Dict = {
     "jobs": {"label_prefix": "com.secondbrain", "sync_minutes": 5, "backup_minutes": 60,
              "bin_dir": "~/bin", "log_dir": "", "app_wrapper": "auto"},
     "skills": {"enabled": True, "repo_url": "", "local_path": "~/Projects/skills"},
+    "cli_hub": {"enabled": False, "repo_url": "", "local_path": "~/Projects/cli-hub"},  # optional Mac app
+    "tracker": {"enabled": False, "repo_url": "", "local_path": "~/Projects/all-projects-tracker",
+                "output": "~/.second-brain/tracker/tracker-data.json"},  # optional all-projects tracker
     "learning": {"enabled": False},  # optional tutor: skills/learning-on-the-go
     # How the vault is organized. choice: "" (not asked yet) | "default" (numbered layout) | "custom"
     # (the user's own scheme, written in 10 Organization rules.md). numbering=false = classic unnumbered names.
     "organization": {"choice": "", "numbering": True, "custom": ""},
     "admin_project": {"name": "Brain & System Admin", "main_llm": ""},
+    # What agents may do on the owner's behalf (ids in DELEGATIONS). "asked" = date the owner answered ("" = not asked yet).
+    "delegations": {"default": [], "other": "", "asked": ""},
 }
+
+DELEGATIONS = [  # (id, checklist label, one-line risk)
+    ("create-repos", "Create repositories (private)", "low: private and deletable; a public repo is a separate ask"),
+    ("rename-repos", "Rename repositories", "medium: links, clones and CI paths break until updated"),
+    ("rename-files", "Rename or move files and folders vault-wide or across projects (rename_layout.py)", "medium: references can break; use the rename tool and git"),
+    ("issues-releases", "Issues, labels, milestones, release tags", "low: visible to collaborators, easy to undo"),
+    ("publish-releases", "Publish releases or zips", "high: public exposure, hard to take back"),
+    ("install-skills", "Install/update skills after skill-reviewer audit", "medium: new code runs on your machine; the audit comes first"),
+    ("schedule-jobs", "Schedule jobs", "medium: runs unattended and can cost money or spam"),
+    ("spend-cap", "Spend up to a stated cap", "high: real money; set the amount, service and period"),
+    ("send-outside", "Send outside the project", "high: messages and posts cannot be unsent; name to whom"),
+]
+DELEGATION_IDS = [d[0] for d in DELEGATIONS]
+LEGACY_DELEGATION_IDS = ["merge-own-prs"]  # accepted in old configs, ignored (always on, section 1)
+ALWAYS_ON = ["Merge my own PRs when checks pass", "Create, rename and move files inside the project"]  # granted by section 1
+
+
+def ticked_ids(cfg: Dict) -> List[str]:
+    """Selected ids in menu order; unknown and legacy ids are not part of the choice."""
+    on = set(cfg["delegations"].get("default") or [])
+    return [i for i in DELEGATION_IDS if i in on]
 
 LLM_WIRING = {  # tool -> (always-on rules file, folder that proves the tool is installed)
     "claude-code": ("~/.claude/CLAUDE.md", "~/.claude"),
@@ -123,6 +149,9 @@ class Ctx:
             "github_repo": (gh.get("user") + "/" + gh.get("repo")) if gh.get("user") else "<your-user>/" + gh.get("repo", "my-vault"),
             "skills_repo": c["skills"].get("repo_url") or "<your skills repo>",
             "skills_path": c["skills"]["local_path"],
+            "cli_hub_path": c["cli_hub"]["local_path"], "tracker_path": c["tracker"]["local_path"],
+            "tracker_output": c["tracker"]["output"],
+            "tracker_output_dir": str(self.p(c["tracker"]["output"]).parent),
             "backup_folder": c["backup"]["folder"], "label_prefix": c["jobs"]["label_prefix"],
             "first_project": c["first_project"], "today": dt.date.today().isoformat(),
             "purge_date": (dt.date.today() + dt.timedelta(days=PURGE_DAYS)).isoformat(),
@@ -133,8 +162,27 @@ class Ctx:
                            "custom": "Custom (the owner's own scheme, below)"}.get(c["organization"]["choice"], "Not chosen yet"),
             "org_custom": c["organization"].get("custom") or "(none: the default rules below apply)",
             "admin_name": c["admin_project"]["name"],
+            "delegations": self.delegations_block(), "delegation_menu": self.delegation_menu(),
             "setup": '"%s" "%s" --vault "%s"' % (sys.executable or "python3", SKILL / "scripts" / "brain_setup.py", self.vault),
         }
+
+    def delegations_block(self) -> str:
+        d = self.cfg["delegations"]
+        on = set(ticked_ids(self.cfg))
+        asked = d.get("asked") or "not asked yet"
+        llm = self.cfg["admin_project"].get("main_llm") or "the setup assistant"
+        lines = ["## Delegations (what agents may do on my behalf)",
+                 "Asked: %s by %s. Rule: 02 Autonomy and consent, section 1b." % (asked, llm)]
+        lines += ["- [x] %s (always on, section 1)" % a for a in ALWAYS_ON]
+        lines += ["- [%s] %s (%s)" % ("x" if i in on else " ", label, i) for i, label, _ in DELEGATIONS]
+        lines.append("- Other: %s" % (d.get("other") or "none"))
+        lines.append("Unticked items stay ask-first. Always-on items come from section 1.")
+        return "\n".join(lines)
+
+    def delegation_menu(self) -> str:
+        on = set(ticked_ids(self.cfg))
+        always = ["- [x] %s (always on, section 1: not part of the choice)" % a for a in ALWAYS_ON]
+        return "\n".join(always + ["- [%s] `%s` %s (%s)" % ("x" if i in on else " ", i, label, risk) for i, label, risk in DELEGATIONS])
 
     @property
     def numbered(self) -> bool:
@@ -185,6 +233,20 @@ def run(cmd: List[str], cwd: Optional[Path] = None, timeout: int = 20, inp: Opti
         return r.returncode, (r.stdout + r.stderr).strip()
     except (OSError, subprocess.TimeoutExpired) as e:
         return 127, str(e)
+
+
+def clone_repo(url: str, dest: Path, dry: bool, log: List[str]) -> bool:
+    """git clone into dest. Dry run only logs the plan. Returns False (after a FAILED line) on error."""
+    log.append("git clone %s %s" % (url, dest))
+    if dry:
+        return True
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    code, msg = run(["git", "clone", "-q", "--", url, str(dest)], timeout=120)
+    if code != 0:
+        reason = msg.splitlines()[-1] if msg else "no output"
+        log.append("FAILED git clone %s: %s (exit %d)" % (url, reason, code))
+        return False
+    return True
 
 
 def headings(text: str) -> List[str]:
@@ -291,10 +353,10 @@ def worst(results: List[R]) -> R:
     return st, det
 
 
-def trash_old(ctx: Ctx, path: Path, dry: bool, log: List[str]) -> None:
+def trash_old(ctx: Ctx, path: Path, dry: bool, log: List[str], copy: bool = False) -> None:
     day = dt.date.today().isoformat()
     dest = ctx.vault / ctx.cfg["trash_folder"] / day
-    log.append("trash %s -> %s/" % (path.name, dest.relative_to(ctx.vault)))
+    log.append("%s %s -> %s/" % ("trash copy of" if copy else "trash", path.name, dest.relative_to(ctx.vault)))
     if dry:
         return
     dest.mkdir(parents=True, exist_ok=True)
@@ -307,7 +369,7 @@ def trash_old(ctx: Ctx, path: Path, dry: bool, log: List[str]) -> None:
     while target.exists():
         target = dest / ("%s (%d)%s" % (path.stem, n, path.suffix))
         n += 1
-    shutil.move(str(path), str(target))
+    (shutil.copy2 if copy else shutil.move)(str(path), str(target))
 
 
 def write_new(dst: Path, text: str, dry: bool, log: List[str], mode: Optional[int] = None) -> None:
@@ -397,6 +459,87 @@ def a_organization(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]
         log.append("organization: not chosen yet, nothing written (guide organization)")
         return
     a_files(is_org)(ctx, dry, fix, replace, log)
+
+
+def first_project_start(ctx: Ctx) -> Path:
+    return ctx.vault / ctx.cfg["projects_folder"] / ctx.cfg["first_project"] / "00 Start here.md"
+
+
+def delegations_section(text: str) -> Optional[Tuple[int, int]]:
+    """Line range [start, end) of the '## Delegations' section (fences respected), or None."""
+    lines, fenced, start = text.splitlines(), False, None
+    for n, l in enumerate(lines):
+        if l.startswith("```"):
+            fenced = not fenced
+        elif l.startswith("## ") and not fenced:
+            if start is not None:
+                return start, n
+            if norm(l) == "delegations":
+                start = n
+    return (start, len(lines)) if start is not None else None
+
+
+def block_ids(text: str) -> List[str]:
+    rng = delegations_section(text)
+    if not rng:
+        return []
+    out = []
+    for l in text.splitlines()[rng[0]:rng[1]]:
+        m = re.match(r"- \[[xX]\] .*\(([a-z-]+)\)\s*$", l)
+        if m and m.group(1) in DELEGATION_IDS:
+            out.append(m.group(1))
+    return out
+
+
+def s_delegations(ctx: Ctx) -> R:
+    d = ctx.cfg["delegations"]
+    bad = [i for i in (d.get("default") or []) if i not in DELEGATION_IDS + LEGACY_DELEGATION_IDS]
+    if bad:
+        return "manual", ["unknown delegation id(s): %s (allowed: %s)" % (", ".join(bad), ", ".join(DELEGATION_IDS))]
+    if not d.get("asked"):
+        return "manual", ["not asked yet: ask the user which actions you may do on their behalf (guide delegations), "
+                          "then init --set delegations.default=<ids> (or =none)"]
+    f = first_project_start(ctx)
+    if not f.exists():
+        return "missing", [str(f.relative_to(ctx.vault))]
+    text = f.read_text(encoding="utf-8", errors="ignore")
+    if delegations_section(text) is None:
+        return "differs", ["%s has no '## Delegations' block (apply delegations --fix writes a proposal)" % f.relative_to(ctx.vault)]
+    if sorted(block_ids(text)) != sorted(ticked_ids(ctx.cfg)):
+        return "differs", ["%s: Delegations block ticks [%s], config says [%s] (apply delegations --fix proposes, --replace updates)"
+                           % (f.relative_to(ctx.vault), ", ".join(block_ids(text)), ", ".join(ticked_ids(ctx.cfg)))]
+    return "ok", []
+
+
+def a_delegations(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    d = ctx.cfg["delegations"]
+    if not d.get("asked"):
+        log.append("NOTE delegations: not asked yet, nothing written (guide delegations)")
+        return
+    f = first_project_start(ctx)
+    if not f.exists():
+        write_new(f, ctx.render((SKILL / "assets" / "project" / "00 Start here.md").read_text(encoding="utf-8")), dry, log)
+        return
+    text = f.read_text(encoding="utf-8", errors="ignore")
+    rng = delegations_section(text)
+    if rng and sorted(block_ids(text)) == sorted(ticked_ids(ctx.cfg)):
+        return
+    block = ctx.delegations_block()
+    if rng:
+        lines = text.splitlines()
+        tail = lines[rng[1]:]
+        new = "\n".join(lines[:rng[0]] + block.splitlines() + ([""] if tail else []) + tail) + "\n"
+    else:
+        new = text.rstrip() + "\n\n" + block + "\n"
+    if replace:
+        trash_old(ctx, f, dry, log, copy=True)
+        log.append("%s the Delegations block in %s" % ("replace" if rng else "add", f.name))
+        if not dry:
+            f.write_text(new, encoding="utf-8")
+        return
+    log.append("keep %s: Delegations block %s, never overwritten (--replace updates it)" % (f.name, "differs" if rng else "missing"))
+    if fix:
+        propose(ctx, f, new, dry, log)
 
 
 def s_admin(ctx: Ctx) -> R:
@@ -807,15 +950,147 @@ def a_skills(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> N
     s = ctx.cfg["skills"]
     lp = ctx.p(s["local_path"])
     if not lp.exists() and s.get("repo_url"):
-        log.append("git clone %s %s" % (s["repo_url"], lp))
-        if not dry:
-            lp.parent.mkdir(parents=True, exist_ok=True)
-            run(["git", "clone", "-q", s["repo_url"], str(lp)], timeout=120)
+        if not clone_repo(s["repo_url"], lp, dry, log):
+            return
     tool = lp / "tools" / "sync_skills.py"
     if tool.exists():
         log.append("python3 %s%s" % (tool, " --dry-run" if dry else ""))
         code, out = run([sys.executable, str(tool)] + (["--dry-run"] if dry else []), lp, timeout=300)
         log.extend("  " + l for l in out.splitlines()[-15:])
+
+
+def s_cli_hub(ctx: Ctx) -> R:
+    c = ctx.cfg["cli_hub"]
+    if not c["enabled"]:
+        return "off", []
+    if ctx.os != "macos":
+        return "off", ["macOS only"]
+    for app in ("/Applications/CLI Hub.app", "~/Applications/CLI Hub.app"):
+        if ctx.p(app).exists():
+            return "ok", []
+    lp = ctx.p(c["local_path"])
+    if (lp / "Package.swift").exists():
+        return "missing", ["CLI Hub.app not built yet: build it from %s (steps.md#cli-hub)" % lp]
+    return ("missing" if c.get("repo_url") else "manual"), [
+        "CLI Hub repo not at %s%s (not cloned or not built yet)" % (
+            lp, "" if c.get("repo_url") else "; set cli_hub.repo_url")]
+
+
+def a_cli_hub(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    """Clones the repo only. The Swift build takes minutes, so the commands are printed and the
+    assistant asks the user before running them. Never sudo."""
+    c = ctx.cfg["cli_hub"]
+    lp = ctx.p(c["local_path"])
+    if not lp.exists() and c.get("repo_url"):
+        if not clone_repo(c["repo_url"], lp, dry, log):
+            return
+        if dry:
+            log.append("NOTE: after the clone, the build commands are printed (not checked in a dry run)")
+            return
+    log.append("NOTE: this builds code from the cloned repo. Audit it first (skill-reviewer audit, steps.md#cli-hub).")
+    if not (lp / "Package.swift").exists():
+        log.append("NOTE: no Package.swift at %s: nothing to build" % lp)
+        return
+    if not shutil.which("swift"):
+        log.append("swift not found: install the Command Line Tools first (xcode-select --install), then run apply cli-hub again")
+        return
+    log.append("NOT RUN (takes minutes; ask the user first). Build commands:")
+    log.append('  cd "%s" && swift build' % lp)
+    log.append('  cd "%s" && scripts/build-app.sh' % lp)
+    log.append('  mkdir -p ~/Applications && cp -R "%s/build/CLI Hub.app" ~/Applications/' % lp)
+
+
+def tracker_projects(ctx: Ctx) -> List[Path]:
+    root = ctx.vault / "Projects"
+    if not root.is_dir():
+        return []
+    return sorted(d for d in root.iterdir() if d.is_dir() and not d.name.startswith((".", "98", "95")))
+
+
+CHECKLIST = "Tracker checklist.json"
+
+
+def s_tracker(ctx: Ctx) -> R:
+    c = ctx.cfg["tracker"]
+    if not c["enabled"]:
+        return "off", []
+    lp = ctx.p(c["local_path"])
+    if not (lp / "sync" / "build_index.py").exists():
+        return ("missing" if c.get("repo_url") else "manual",
+                ["tracker code not at %s%s" % (lp, "" if c.get("repo_url") else " (set tracker.repo_url: steps.md#tracker)")])
+    if ctx.cfg["projects_folder"] != "Projects":
+        return "manual", ["the tracker scans a folder named Projects; yours is %s (rename it or ask the tracker's maker)" % ctx.cfg["projects_folder"]]
+    dirs = tracker_projects(ctx)
+    if not dirs:
+        return "manual", ["no project folders in %s/Projects yet" % ctx.vault]
+    lacking = [d.name for d in dirs if not (d / CHECKLIST).exists()]
+    if lacking:
+        return "differs", ["no %s in: %s" % (CHECKLIST, ", ".join(lacking))]
+    # Check never runs code from the cloned repo: only that each file parses as JSON.
+    broken = []
+    for d in dirs:
+        try:
+            with open(str(d / CHECKLIST), encoding="utf-8") as fh:
+                json.load(fh)
+        except (OSError, ValueError) as e:
+            broken.append("%s/%s: not valid JSON (%s)" % (d.name, CHECKLIST, str(e).splitlines()[0][:80]))
+    if broken:
+        return "differs", broken[:8]
+    return "ok", []
+
+
+def a_tracker(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    c = ctx.cfg["tracker"]
+    lp = ctx.p(c["local_path"])
+    if ctx.cfg["projects_folder"] != "Projects":
+        log.append("MANUAL: the tracker scans a folder named Projects; yours is %s. Nothing written "
+                   "(rename it or ask the tracker's maker)." % ctx.cfg["projects_folder"])
+        return
+    cloned_now = False
+    if not lp.exists() and c.get("repo_url"):
+        if not clone_repo(c["repo_url"], lp, dry, log):
+            return
+        cloned_now = True
+    template = json.loads((ASSETS / "tracker" / CHECKLIST).read_text(encoding="utf-8"))
+    for d in tracker_projects(ctx):
+        dst = d / CHECKLIST
+        if dst.exists():
+            continue  # never overwrite
+        doc = dict(template, name=re.sub(r"^\d+\s+", "", d.name), folder="Projects/" + d.name,
+                   started=dt.date.today().isoformat())
+        write_new(dst, json.dumps(doc, indent=2, ensure_ascii=False) + "\n", dry, log)
+    build = lp / "sync" / "build_index.py"
+    validate = lp / "sync" / "validate.py"
+    out = ctx.p(c["output"])
+    if build.exists():
+        log.append("NOTE: runs code from the cloned tracker repo (python3 -I). Audit it first (skill-reviewer audit, steps.md#tracker).")
+        files = [str(d / CHECKLIST) for d in tracker_projects(ctx) if (d / CHECKLIST).exists()]
+        if validate.exists() and files:
+            log.append("python3 -I %s <%d checklist file(s)>" % (validate, len(files)))
+            if not dry:
+                code, msg = run([sys.executable, "-I", str(validate)] + files, timeout=30)
+                if code != 0:
+                    bad = [l.strip() for l in msg.splitlines() if l.startswith(("FAIL", "  -"))][:6] or [msg[-200:]]
+                    log.append("FAILED validate.py (exit %d): %s" % (code, "; ".join(bad)))
+                    return
+        log.append("python3 -I %s %s %s" % (build, ctx.vault, out))
+        if not dry:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            code, msg = run([sys.executable, "-I", str(build), str(ctx.vault), str(out)], timeout=60)
+            log.append("  " + (msg.splitlines()[-1] if msg else "no output"))
+            if code != 0:
+                log.append("FAILED build_index.py (exit %d)" % code)
+                return
+    elif cloned_now and dry:
+        log.append("NOTE: after the clone, the checklists are validated and the data file built (not checked in a dry run)")
+    else:
+        log.append("NOTE: tracker code not found at %s: nothing built" % lp)
+    viewer = lp / "viewer" / "index.html"
+    log.append("NOTE: open the viewer. macOS/Linux: cp %s %s/ && cd %s && python3 -m http.server --bind 127.0.0.1 8000"
+               % (viewer, out.parent, out.parent))
+    log.append('NOTE: Windows (PowerShell/cmd): copy "%s" "%s" && cd /d "%s" && py -m http.server --bind 127.0.0.1 8000'
+               % (viewer, out.parent, out.parent))
+    log.append("NOTE: then open http://127.0.0.1:8000")
 
 
 def learning_dir(ctx: Ctx) -> Path:
@@ -942,6 +1217,7 @@ STEPS = [
     Step("software", "Obsidian, git, Python, GitHub CLI, Drive, your LLM tools", s_software),
     Step("config", "Your names and choices (.second-brain/config.json)", s_config),
     Step("organization", "How the vault is organized: accept the default rules or write your own", s_organization, a_organization, ("config",)),
+    Step("delegations", "What agents may do on your behalf (merge, create repos, rename...): asked once, saved per project", s_delegations, a_delegations, ("config",)),
     Step("folders", "Vault folders, one '00 Start here.md' per level", s_files(is_skeleton), a_files(is_skeleton), ("config",)),
     Step("rules", "Shared rules, consent, operating model, model map, LLM adapters", s_files(is_rules), a_files(is_rules), ("config",)),
     Step("knowledge", "Templates, logs, lessons, playbooks", s_files(is_knowledge), a_files(is_knowledge), ("config",)),
@@ -954,6 +1230,8 @@ STEPS = [
     Step("backup-job", "Hourly Google Drive backup + restore playbook", s_backup, a_backup, ("config",)),
     Step("health-check", "Health check writes Inbox alerts", s_health, a_health, ("config",)),
     Step("shared-skills", "One copy of every skill for every LLM", s_skills, a_skills),
+    Step("cli-hub", "Optional, macOS: CLI Hub app, one window to launch and update your AI CLIs", s_cli_hub, a_cli_hub),
+    Step("tracker", "Optional: all-projects tracker (one page with the progress of every project)", s_tracker, a_tracker, ("config",)),
     Step("learning", "Optional: Learning on the Go tutor (explains what agents do, remembers what you know)", s_learning, a_learning, ("config",)),
     Step("projects", "Projects with State block and 91 Findings", s_projects, a_projects, ("config",)),
     Step("admin-project", "One admin project in your main LLM: second brain upkeep + skills (+ weekly audit)", s_admin, a_files(is_admin), ("config",)),
@@ -961,7 +1239,7 @@ STEPS = [
 BY_ID = {s.id: s for s in STEPS}
 # 'apply' with no step names only touches the vault and the tools' rules files. Steps that create
 # repos, schedule jobs or clone code must be named one by one, after the user said yes.
-SAFE_DEFAULT = ["organization", "folders", "rules", "knowledge", "handoffs", "trash", "projects", "admin-project", "git-local", "llm-wiring"]
+SAFE_DEFAULT = ["organization", "delegations", "folders", "rules", "knowledge", "handoffs", "trash", "projects", "admin-project", "git-local", "llm-wiring"]
 
 
 def check_all(ctx: Ctx) -> List[Dict]:
@@ -1006,8 +1284,8 @@ def parse_set(items: List[str], cfg: Dict) -> Dict:
             val = v.lower() == "true"
         elif v.isdigit():
             val = int(v)
-        elif k == "llms":
-            val = [x.strip() for x in v.split(",") if x.strip()]
+        elif k in ("llms", "delegations.default"):
+            val = [x.strip() for x in v.split(",") if x.strip() and x.strip().lower() != "none"]
         node = cfg
         parts = k.split(".")
         for p in parts[:-1]:
@@ -1026,7 +1304,7 @@ def main(argv: Optional[List[str]] = None, home: Optional[Path] = None, osn: Opt
     ap.add_argument("--fix", action="store_true", help="apply: also add missing lines/sections (proposal files for notes)")
     ap.add_argument("--replace", action="store_true", help="apply: replace differing notes (old copy to trash)")
     ap.add_argument("--json", action="store_true")
-    a = ap.parse_args(argv)
+    a = ap.parse_intermixed_args(argv)  # 3.9-3.12: positional steps may follow --vault
     home = home or Path.home()
     vault = find_vault(a.vault, home)
     cfg, has_cfg = load_cfg(vault)
@@ -1036,6 +1314,9 @@ def main(argv: Optional[List[str]] = None, home: Optional[Path] = None, osn: Opt
         f = vault / ".second-brain" / "config.json"
         cur = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
         new = parse_set(a.set, cur)
+        if any(x.startswith("delegations.default=") for x in a.set) and not any(
+                x.startswith("delegations.asked=") for x in a.set):
+            new.setdefault("delegations", {})["asked"] = dt.date.today().isoformat()
         new.setdefault("vault_path", str(vault))
         print(("would write " if a.dry_run else "wrote ") + str(f))
         print(json.dumps(merge(DEFAULTS, new), indent=2))
@@ -1082,6 +1363,7 @@ def main(argv: Optional[List[str]] = None, home: Optional[Path] = None, osn: Opt
             print("cannot apply: " + ", ".join(bad))
             return 2
         states = {r["id"]: r["status"] for r in check_all(ctx)}
+        failed = False
         for i in ids:
             if states.get(i) == "off":
                 print("[%s] off in your config: nothing done (turn it on with init --set ...)" % i)
@@ -1090,8 +1372,10 @@ def main(argv: Optional[List[str]] = None, home: Optional[Path] = None, osn: Opt
             BY_ID[i].apply(ctx, a.dry_run, a.fix, a.replace, log)
             print("[%s] %s" % (i, "nothing to do" if not log else ""))
             for l in log:
-                print("  " + ("would " if a.dry_run else "") + l)
-        return 0
+                plain = l.startswith(("NOTE", "FAILED", "MANUAL", "NOT RUN"))
+                print("  " + ("would " if a.dry_run and not plain else "") + l)
+                failed = failed or l.startswith("FAILED")
+        return 1 if failed else 0
 
     res = check_all(ctx)
     if a.json:

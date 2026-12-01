@@ -29,8 +29,16 @@ Nested keys use dots (`github.user=alex`). Lists use commas (`llms=claude-code,c
 | `skills.enabled` | `true` | Shared skills step |
 | `skills.repo_url`, `skills.local_path` | empty, `~/Projects/skills` | The skills repo to clone and where |
 | `learning.enabled` | `false` | Optional Learning on the Go step: creates the Learning folder and a profile with mode `explain` |
+| `cli_hub.enabled` | `false` | Optional CLI Hub step (macOS app to launch and update AI CLIs) |
+| `cli_hub.repo_url`, `cli_hub.local_path` | empty, `~/Projects/cli-hub` | The CLI Hub repo to clone and where |
+| `tracker.enabled` | `false` | Optional all-projects tracker step |
+| `tracker.repo_url`, `tracker.local_path` | empty, `~/Projects/all-projects-tracker` | The tracker repo to clone and where |
+| `tracker.output` | `~/.second-brain/tracker/tracker-data.json` | Where the sync writes the data file the viewer reads |
 | `organization.choice` | empty | `default` = the default organization rules; `custom` = your own scheme. Set in the `organization` step |
 | `organization.custom` | empty | Your own scheme in plain words; written into `10 Organization rules.md` and followed by every LLM |
 | `organization.numbering` | `true` | `false` = classic unnumbered note names (`Shared rules.md` instead of `01 Shared rules.md`) |
+| `delegations.default` | none | What agents may do on your behalf (merging own PRs and in-project file moves are always on, section 1): `create-repos`, `rename-repos`, `rename-files`, `issues-releases`, `publish-releases`, `install-skills`, `schedule-jobs`, `spend-cap`, `send-outside` (comma list). `none` = nothing extra. Setting it records `delegations.asked` (today); `merge-own-prs` in old configs is ignored |
+| `delegations.other` | empty | Free text for anything else you allow |
+| `delegations.asked` | empty | Date you answered; empty = not asked yet (the `delegations` step shows MANUAL) |
 | `admin_project.name` | `Brain & System Admin` | Name of the admin project in your main LLM |
 | `admin_project.main_llm` | empty | The LLM where the admin project lives |

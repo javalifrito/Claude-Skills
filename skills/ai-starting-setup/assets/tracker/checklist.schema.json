@@ -1,0 +1,373 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tracker checklist",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "llms",
+    "links",
+    "phase",
+    "servers",
+    "repos",
+    "started",
+    "finished",
+    "groups"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "subtitle": {
+      "type": "string"
+    },
+    "folder": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "description": {
+      "type": "string"
+    },
+    "project_url": {
+      "$ref": "#/$defs/httpsUrl"
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "url": {
+          "$ref": "#/$defs/httpsUrl"
+        }
+      }
+    },
+    "metadata": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "url": {
+            "$ref": "#/$defs/httpsUrl"
+          }
+        }
+      }
+    },
+    "llms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "openUrl": {
+            "$ref": "#/$defs/httpsUrl"
+          }
+        }
+      }
+    },
+    "links": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "vault": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "repo": {
+          "$ref": "#/$defs/httpsUrl"
+        },
+        "chat": {
+          "$ref": "#/$defs/httpsUrl"
+        }
+      }
+    },
+    "phase": {
+      "enum": [
+        "active",
+        "finished"
+      ]
+    },
+    "servers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "\\S"
+      }
+    },
+    "repos": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/httpsUrl"
+      }
+    },
+    "started": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "finished": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "exportedFrom": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/group"
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "phase": {
+        "const": "finished"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "finished": {
+        "type": "string",
+        "format": "date"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "finished": {
+        "type": "null"
+      }
+    }
+  },
+  "$defs": {
+    "httpsUrl": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^/@?#\\s]+(?:[/?#]|$)"
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "llm",
+        "since"
+      ],
+      "properties": {
+        "llm": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "steps"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "state",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "label": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "state": {
+          "enum": [
+            "Open",
+            "Working",
+            "Validating",
+            "On Hold",
+            "Done",
+            "Blocked",
+            "Needs you"
+          ]
+        },
+        "status": {
+          "enum": [
+            "idea",
+            "planned",
+            "dev",
+            "done"
+          ]
+        },
+        "agents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/agent"
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "need": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "updated": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "string",
+              "format": "date"
+            }
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "t",
+              "done"
+            ],
+            "properties": {
+              "t": {
+                "type": "string"
+              },
+              "done": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "slug": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "project": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "Done"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "evidence"
+            ],
+            "properties": {
+              "evidence": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "Needs you"
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "need"
+                ],
+                "properties": {
+                  "need": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                }
+              },
+              {
+                "required": [
+                  "note"
+                ],
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

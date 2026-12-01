@@ -1,0 +1,26 @@
+{
+  "name": "Project name",
+  "subtitle": "",
+  "folder": "Projects/NN Project name",
+  "phase": "active",
+  "started": null,
+  "servers": [],
+  "repos": [],
+  "llms": [],
+  "links": {},
+  "finished": null,
+  "groups": [
+    {
+      "id": 0,
+      "title": "First milestone",
+      "steps": [
+        {
+          "id": 1,
+          "label": "Write down the first task",
+          "state": "Open",
+          "status": "idea"
+        }
+      ]
+    }
+  ]
+}

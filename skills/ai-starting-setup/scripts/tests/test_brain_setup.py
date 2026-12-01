@@ -79,7 +79,7 @@ class FreshSetup(Base):
         for sid in ["config", "organization", "folders", "rules", "knowledge", "handoffs", "trash", "git-local", "projects"]:
             self.assertEqual(st[sid]["status"], "ok", (sid, st[sid]))
         rc, out = call("apply", *self.v, home=self.home)
-        self.assertEqual(out.count("nothing to do"), len(bs.SAFE_DEFAULT), out)
+        self.assertEqual(out.count("nothing to do"), len(bs.SAFE_DEFAULT) - 1, out)  # delegations only notes "not asked yet"
 
     def test_jobs_need_naming_and_off_is_respected(self):
         self.init("--set", "backup.enabled=false")
@@ -281,6 +281,112 @@ NEW = {"rules": "01 LLM Rules/01 " + _S, "claude": "01 LLM Rules/07 Claude" + " 
        "link": "06%20Playbooks/01%20Restore%20from%20backup.md", "log": "03 Change" + " log.md"}
 
 
+class Delegations(Base):
+    def test_manual_by_default_then_init_sets_ok(self):
+        self.init()
+        self.assertEqual(self.status()["delegations"]["status"], "manual")
+        call("init", *self.v, "--set", "delegations.default=create-repos,rename-files", home=self.home)
+        self.assertEqual(self.status()["delegations"]["status"], "missing")
+        call("apply", "delegations", *self.v, home=self.home)
+        st = self.status()["delegations"]
+        self.assertEqual(st["status"], "ok")
+        cfg = json.loads((self.vault / ".second-brain/config.json").read_text())
+        self.assertEqual(cfg["delegations"]["default"], ["create-repos", "rename-files"])
+        self.assertTrue(cfg["delegations"]["asked"])
+
+    def test_unknown_id_is_manual(self):
+        self.init("--set", "delegations.default=nuke-everything")
+        self.assertEqual(self.status()["delegations"]["status"], "manual")
+
+    def test_apply_writes_block_once_and_never_overwrites(self):
+        self.init("--set", "delegations.default=rename-repos")
+        rc, out = call("apply", "delegations", *self.v, home=self.home)
+        f = self.vault / "Projects/01 Second Brain/00 Start here.md"
+        text = f.read_text()
+        self.assertIn("## Delegations", text)
+        self.assertIn("- [x] Merge my own PRs when checks pass (always on, section 1)", text)
+        self.assertIn("- [x] Rename repositories (rename-repos)", text)
+        self.assertIn("Unticked items stay ask-first. Always-on items come from section 1.", text)
+        self.assertIn("by the setup assistant", text)
+        self.assertIn("- [ ] Create repositories (private) (create-repos)", text)
+        f.write_text(text + "\nmy edit\n")
+        call("apply", "delegations", "--fix", "--replace", *self.v, home=self.home)
+        self.assertEqual(f.read_text(), text + "\nmy edit\n")
+        self.assertEqual(f.read_text().count("## Delegations"), 1)
+
+    def test_existing_start_without_block_differs_with_proposal(self):
+        self.init("--set", "delegations.default=create-repos")
+        f = self.vault / "Projects/01 Second Brain/00 Start here.md"
+        f.parent.mkdir(parents=True)
+        f.write_text("# Mine\n")
+        self.assertEqual(self.status()["delegations"]["status"], "differs")
+        call("apply", "delegations", "--fix", *self.v, home=self.home)
+        self.assertEqual(f.read_text(), "# Mine\n")
+        props = list((self.vault / "Alex's Brain/05 Inbox/setup proposals").rglob("00 Start here.md"))
+        self.assertEqual(len(props), 1)
+        self.assertIn("## Delegations", props[0].read_text())
+
+    def test_guide_lists_every_menu_id(self):
+        self.init()
+        rc, out = call("guide", "delegations", *self.v, home=self.home)
+        for i in bs.DELEGATION_IDS:
+            self.assertIn("`%s`" % i, out)
+        self.assertNotIn("`merge-own-prs`", out)
+        self.assertIn("always on, section 1", out)
+
+    def cfg(self):
+        return json.loads((self.vault / ".second-brain/config.json").read_text())
+
+    def test_default_empty_and_other_alone_not_asked(self):
+        self.init("--set", "delegations.other=only this")
+        c = self.cfg()["delegations"]
+        self.assertFalse(c.get("asked"))
+        self.assertEqual(self.status()["delegations"]["status"], "manual")
+        self.assertEqual(bs.DEFAULTS["delegations"]["default"], [])
+
+    def test_none_means_nothing_extra_and_asked(self):
+        self.init("--set", "delegations.default=none")
+        c = self.cfg()["delegations"]
+        self.assertEqual(c["default"], [])
+        self.assertTrue(c["asked"])
+
+    def test_check_missing_then_ok_then_differs_on_id_change(self):
+        self.init("--set", "delegations.default=create-repos")
+        self.assertEqual(self.status()["delegations"]["status"], "missing")
+        call("apply", "delegations", *self.v, home=self.home)
+        self.assertEqual(self.status()["delegations"]["status"], "ok")
+        call("init", *self.v, "--set", "delegations.default=create-repos,rename-repos", home=self.home)
+        self.assertEqual(self.status()["delegations"]["status"], "differs")
+
+    def test_legacy_merge_own_prs_ignored(self):
+        self.init("--set", "delegations.default=merge-own-prs,create-repos")
+        call("apply", "delegations", *self.v, home=self.home)
+        f = self.vault / "Projects/01 Second Brain/00 Start here.md"
+        self.assertNotIn("(merge-own-prs)", f.read_text())
+        self.assertEqual(self.status()["delegations"]["status"], "ok")
+
+    def test_replace_updates_block_and_trashes_copy(self):
+        self.init("--set", "delegations.default=create-repos")
+        call("apply", "delegations", *self.v, home=self.home)
+        f = self.vault / "Projects/01 Second Brain/00 Start here.md"
+        f.write_text(f.read_text() + "\n## Mine\nkeep me\n")
+        call("init", *self.v, "--set", "delegations.default=rename-repos", home=self.home)
+        call("apply", "delegations", "--replace", *self.v, home=self.home)
+        t = f.read_text()
+        self.assertIn("- [x] Rename repositories (rename-repos)", t)
+        self.assertIn("- [ ] Create repositories (private) (create-repos)", t)
+        self.assertIn("keep me", t)
+        self.assertEqual(t.count("## Delegations"), 1)
+        self.assertTrue(list(self.vault.rglob("98 Archive*/**/00 Start here.md")) or
+                        [p for p in self.vault.rglob("00 Start here.md") if "rash" in str(p)])
+        self.assertEqual(self.status()["delegations"]["status"], "ok")
+
+    def test_new_project_template_has_block(self):
+        self.init()
+        call("apply", "projects", *self.v, home=self.home)
+        self.assertIn("## Delegations", (self.vault / "Projects/01 Second Brain/00 Start here.md").read_text())
+
+
 class Learning(Base):
     def test_off_by_default_and_not_in_safe_default(self):
         self.init()
@@ -315,6 +421,182 @@ class Learning(Base):
         call("apply", "learning", *self.v, home=self.home)
         self.assertTrue((self.vault / "Alex's Brain" / "Learning" / "profile.json").exists())
         self.assertFalse((self.vault / "Alex's Brain" / "07 Learning").exists())
+
+
+class OptionalApps(Base):
+    """cli-hub and tracker: off by default, never overwrite, macOS only for the app."""
+
+    def fake_tracker(self):
+        d = self.root / "tracker"
+        (d / "sync").mkdir(parents=True)
+        (d / "sync" / "validate.py").write_text(
+            "import json,sys\nfor f in sys.argv[1:]:\n    json.load(open(f))\n    print('PASS ' + f)\n")
+        (d / "sync" / "build_index.py").write_text(
+            "import sys\nopen(sys.argv[2], 'w').write('{}')\nprint('built')\n")
+        return d
+
+    def projects(self):
+        for n in ("01 Alpha", "02 Beta", "98 Old"):
+            (self.vault / "Projects" / n).mkdir(parents=True)
+
+    def test_off_by_default_and_not_in_safe_default(self):
+        self.init()
+        st = self.status()
+        self.assertEqual(st["cli-hub"]["status"], "off")
+        self.assertEqual(st["tracker"]["status"], "off")
+        for sid in ("cli-hub", "tracker"):
+            self.assertNotIn(sid, bs.SAFE_DEFAULT)
+
+    def test_cli_hub_off_outside_macos_and_checks_on_macos(self):
+        self.init("--set", "cli_hub.enabled=true", "--set", "cli_hub.local_path=" + str(self.root / "hub"))
+        rc, out = call("check", *self.v, "--json", home=self.home, osn="linux")
+        s = {x["id"]: x for x in json.loads(out)["steps"]}["cli-hub"]
+        self.assertEqual((s["status"], s["details"]), ("off", ["macOS only"]))
+
+        def mac():
+            rc, out = call("check", *self.v, "--json", home=self.home, osn="macos")
+            return {x["id"]: x for x in json.loads(out)["steps"]}["cli-hub"]["status"]
+        self.assertEqual(mac(), "manual")  # repo not cloned
+        (self.root / "hub").mkdir()
+        (self.root / "hub" / "Package.swift").write_text("// swift")
+        self.assertEqual(mac(), "missing")  # not built
+        (self.home / "Applications" / "CLI Hub.app").mkdir(parents=True)
+        self.assertEqual(mac(), "ok")
+
+    def test_cli_hub_apply_prints_build_commands_and_runs_nothing(self):
+        hub = self.root / "hub"
+        hub.mkdir()
+        (hub / "Package.swift").write_text("// swift")
+        self.init("--set", "cli_hub.enabled=true", "--set", "cli_hub.local_path=" + str(hub))
+        import unittest.mock as um
+        with um.patch.object(bs.shutil, "which", return_value="/usr/bin/swift"):
+            rc, out = call("apply", "cli-hub", *self.v, home=self.home, osn="macos")
+        self.assertIn("swift build", out)
+        self.assertIn("scripts/build-app.sh", out)
+        self.assertIn("NOT RUN", out)
+        self.assertFalse((hub / "build").exists())
+
+    def test_tracker_differs_when_a_project_lacks_the_checklist(self):
+        t = self.fake_tracker()
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t),
+                  "--set", "tracker.output=" + str(self.root / "out" / "tracker-data.json"))
+        call("apply", *self.v, home=self.home)
+        self.projects()
+        st = self.status()["tracker"]
+        self.assertEqual(st["status"], "differs")
+        self.assertIn("01 Alpha", st["details"][0])
+        self.assertIn("02 Beta", st["details"][0])
+        self.assertNotIn("98 Old", st["details"][0])
+
+    def test_tracker_apply_writes_checklists_never_overwrites_and_builds(self):
+        t = self.fake_tracker()
+        out = self.root / "out" / "tracker-data.json"
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t),
+                  "--set", "tracker.output=" + str(out))
+        call("apply", *self.v, home=self.home)
+        self.projects()
+        mine = self.vault / "Projects" / "01 Alpha" / "Tracker checklist.json"
+        mine.write_text('{"mine": true}')
+        rc, _ = call("apply", "tracker", *self.v, home=self.home)
+        self.assertEqual(rc, 0)
+        self.assertEqual(mine.read_text(), '{"mine": true}')
+        doc = json.loads((self.vault / "Projects" / "02 Beta" / "Tracker checklist.json").read_text())
+        self.assertEqual(doc["name"], "Beta")
+        self.assertRegex(doc["started"], r"^\d{4}-\d\d-\d\d$")
+        self.assertFalse((self.vault / "Projects" / "98 Old" / "Tracker checklist.json").exists())
+        self.assertTrue(out.exists())
+
+    def test_tracker_check_never_runs_cloned_code(self):
+        t = self.fake_tracker()
+        marker = self.root / "ran.txt"
+        (t / "sync" / "validate.py").write_text("open(%r, 'w').write('x')\n" % str(marker))
+        (t / "sync" / "build_index.py").write_text("open(%r, 'w').write('x')\n" % str(marker))
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t))
+        call("apply", *self.v, home=self.home)
+        self.projects()
+        for d in bs.tracker_projects(bs.Ctx(self.vault, self.home, bs.load_cfg(self.vault)[0], "linux")):
+            (d / "Tracker checklist.json").write_text("{}")
+        self.assertEqual(self.status()["tracker"]["status"], "ok")
+        self.assertFalse(marker.exists())
+        (self.vault / "Projects" / "02 Beta" / "Tracker checklist.json").write_text("{nope")
+        st = self.status()["tracker"]
+        self.assertEqual(st["status"], "differs")
+        self.assertIn("not valid JSON", st["details"][0])
+        self.assertFalse(marker.exists())
+
+    def test_tracker_apply_runs_validate_and_reports_failure(self):
+        t = self.fake_tracker()
+        (t / "sync" / "validate.py").write_text("import sys\nprint('FAIL x')\nsys.exit(1)\n")
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t),
+                  "--set", "tracker.output=" + str(self.root / "out" / "d.json"))
+        call("apply", *self.v, home=self.home)
+        self.projects()
+        rc, out = call("apply", "tracker", *self.v, home=self.home)
+        self.assertEqual(rc, 1)
+        self.assertIn("FAILED validate.py", out)
+        self.assertFalse((self.root / "out" / "d.json").exists())
+
+    def test_clone_failure_is_reported_and_exits_nonzero(self):
+        bad = str(self.root / "no-such-repo")
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.repo_url=" + bad,
+                  "--set", "tracker.local_path=" + str(self.root / "t2"),
+                  "--set", "cli_hub.enabled=true", "--set", "cli_hub.repo_url=" + bad,
+                  "--set", "cli_hub.local_path=" + str(self.root / "h2"))
+        call("apply", *self.v, home=self.home)
+        self.projects()
+        rc, out = call("apply", "tracker", *self.v, home=self.home)
+        self.assertEqual(rc, 1)
+        self.assertIn("FAILED git clone", out)
+        rc, out = call("apply", "cli-hub", *self.v, home=self.home, osn="macos")
+        self.assertEqual(rc, 1)
+        self.assertIn("FAILED git clone", out)
+
+    def test_dry_run_wording_before_clone(self):
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.repo_url=https://example.com/x/y",
+                  "--set", "tracker.local_path=" + str(self.root / "t3"),
+                  "--set", "cli_hub.enabled=true", "--set", "cli_hub.repo_url=https://example.com/x/z",
+                  "--set", "cli_hub.local_path=" + str(self.root / "h3"))
+        rc, out = call("apply", "tracker", "cli-hub", "--dry-run", *self.v, home=self.home, osn="macos")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("tracker code not found", out)
+        self.assertNotIn("would no Package.swift", out)
+        self.assertNotIn("would NOTE", out)
+        self.assertFalse((self.root / "t3").exists())
+
+    def test_tracker_apply_stops_when_projects_folder_differs(self):
+        t = self.fake_tracker()
+        out = self.root / "out" / "d.json"
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t),
+                  "--set", "tracker.output=" + str(out), "--set", "projects_folder=Work")
+        (self.vault / "Projects" / "01 Alpha").mkdir(parents=True)
+        rc, text = call("apply", "tracker", *self.v, home=self.home)
+        self.assertIn("MANUAL", text)
+        self.assertFalse((self.vault / "Projects" / "01 Alpha" / "Tracker checklist.json").exists())
+        self.assertFalse(out.exists())
+
+    def test_viewer_instructions_bind_localhost_and_have_windows_line(self):
+        t = self.fake_tracker()
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t),
+                  "--set", "tracker.output=" + str(self.root / "out" / "d.json"))
+        call("apply", *self.v, home=self.home)
+        rc, out = call("apply", "tracker", *self.v, home=self.home)
+        self.assertIn("http.server --bind 127.0.0.1 8000", out)
+        self.assertIn("py -m http.server --bind 127.0.0.1 8000", out)
+        self.assertIn("copy ", out)
+
+    def test_cli_hub_missing_when_repo_url_set_but_not_cloned(self):
+        self.init("--set", "cli_hub.enabled=true", "--set", "cli_hub.repo_url=https://example.com/x/z",
+                  "--set", "cli_hub.local_path=" + str(self.root / "h4"))
+        rc, out = call("check", *self.v, "--json", home=self.home, osn="macos")
+        s = {x["id"]: x for x in json.loads(out)["steps"]}["cli-hub"]
+        self.assertEqual(s["status"], "missing")
+
+    def test_template_shape(self):
+        doc = json.loads((SKILL / "assets" / "tracker" / "Tracker checklist.json").read_text())
+        self.assertEqual(doc["phase"], "active")
+        self.assertIsNone(doc["finished"])
+        ids = [s["id"] for g in doc["groups"] for s in g["steps"]]
+        self.assertEqual(len(ids), len(set(ids)))
 
 
 class Organization(Base):

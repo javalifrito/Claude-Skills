@@ -67,6 +67,23 @@ A vault stays easy to use only if everything is named and placed the same way, b
 ```
 Later changes: run `init` again and `apply organization --replace` (the old note goes to trash). If the new scheme renames existing notes, write a rename map and use `scripts/rename_layout.py` (dry run first).
 
+## delegations
+### Why
+Agents work faster when they know in advance what they may do for you, and safer when anything you did not tick stays "ask first". This step asks once, at the start of a project, which actions your main LLM and its agents may do on your behalf, and saves the answer in the project so every LLM follows it.
+### Do
+1. Tailor the menu: keep the items this project will likely need, add what you foresee, drop what it will never need. Items marked always on come from consent section 1: they are pre-ticked and not part of the choice. Menu with the current recommendation pre-ticked:
+{{delegation_menu}}
+2. Show it as one checklist. If your platform has a multi-select or decision card, use that. Otherwise show `[ ]` boxes the user edits, or numbered options to reply with. Pre-tick your recommendation, keep one line of risk per item, and ask once. For spending and sending, also ask the cap or the recipients.
+3. Save the answer (ids from the menu; any extra wishes as free text; `none` means nothing extra; only `delegations.default` records today's date as the answer date, `delegations.other` alone does not):
+```
+{{setup}} init --set delegations.default=create-repos,rename-repos --set delegations.other="<free text>"
+```
+4. Write the block into the first project's `00 Start here.md` (only if the file has none; an existing file is never overwritten, `--fix` writes a proposal to the Inbox, `--replace` updates the block after copying the old file to trash):
+```
+{{setup}} apply delegations
+```
+New projects made by the `projects` step carry the same block. Later changes come only from the user; run `init` again.
+
 ## folders
 ### Why
 One fixed layout means every LLM finds things in the same place. Names follow the organization rules you chose in the previous step, and each folder has a `00 Start here.md` that says what belongs there, so an LLM never guesses.
@@ -263,7 +280,83 @@ git -C {{skills_path}} pull
 ```
 python3 {{skills_path}}/tools/sync_skills.py
 ```
-Audit every third-party skill before adding it.
+How the skills arrive: with the one-command installer from the repo README (it clones the repo and links every skill), or from the release zip (the full zip, offline). Both include `skill-reviewer` and `skill-security-audit`. Every new third-party skill goes through `skill-reviewer audit` (which runs `skill-security-audit`) first, and nothing is installed until the owner has seen the verdict.
+
+## cli-hub
+### Why
+Every AI CLI (Claude, Codex, Gemini, Antigravity, Copilot) is started in a terminal, updated by its own command, and easy to launch in the wrong folder (the home folder, where it can see everything). CLI Hub is an optional Mac app: one window to start each CLI in a project folder you pick, update it, and see which sessions are open. macOS only; on Linux and Windows this step stays OFF.
+### What it changes
+Clones the CLI Hub repo into `{{cli_hub_path}}` and, after your yes, builds `CLI Hub.app` there and copies it to `~/Applications`. It never uses sudo and never touches your vault.
+### Do
+1. macOS only. First, check the Xcode Command Line Tools (the build needs them). If this prints a path, they are installed; if not, run `xcode-select --install` and wait:
+```
+xcode-select -p
+```
+2. Turn the step on and save the repo address (ask the user for it; there is no default):
+```
+{{setup}} init --set cli_hub.enabled=true --set cli_hub.repo_url=<repo address> --set cli_hub.local_path={{cli_hub_path}}
+```
+3. Audit first: the repo is third-party code that you will build and run. Run `skill-reviewer audit` on the exact commit (pin the full SHA) and show the owner the verdict. Only after a yes, clone it (the script prints the build commands and does not run them):
+```
+{{setup}} apply cli-hub
+```
+4. The build takes a few minutes. Tell the user, ask for a yes, then run the printed commands in order: `swift build`, then `scripts/build-app.sh`, then copy `build/CLI Hub.app` to `~/Applications/`.
+5. Open it from `~/Applications` (first time: right-click, Open, because the app is not notarized). Run `check` again: it reads OK when the app exists.
+
+## tracker
+### Why
+With several projects and several LLMs it is hard to see what is done, what is running and what waits for you. Each project keeps one small file, `Tracker checklist.json` (milestones, tasks, state, which LLM is working on what). Any LLM can update it. The tracker reads all of them and shows one page: progress of every project, current tasks, what needs you.
+### What it changes
+Clones the tracker repo into `{{tracker_path}}` (Python standard library only, no installs). Writes a starter `Tracker checklist.json` into each project folder that lacks one (never overwrites). Writes the combined data file to `{{tracker_output}}`. The format is in the skill: `assets/tracker/CHECKLIST-FORMAT.md` and `checklist.schema.json`; copy them into your tracker project note so every LLM knows how to update a step.
+### Do
+1. Ask the user for the tracker repo address (no default), then turn the step on:
+```
+{{setup}} init --set tracker.enabled=true --set tracker.repo_url=<repo address> --set tracker.local_path={{tracker_path}}
+```
+2. Audit first: the tracker repo is code that `apply tracker` will run on your computer (its validator and index builder, with `python3 -I`). Before the first apply, audit the cloned code with `skill-reviewer audit` (mode `audit`, which runs `skill-security-audit`) on the exact commit, show the owner the verdict and ask. `check` never runs that code; it only tests that the files exist and parse as JSON. Then preview, ask and run:
+```
+{{setup}} apply tracker --dry-run
+```
+```
+{{setup}} apply tracker
+```
+3. Show the page. Copy the viewer next to the data file, then serve that folder on this computer only (macOS, Linux):
+```
+cp {{tracker_path}}/viewer/index.html "$(dirname {{tracker_output}})/"
+```
+```
+cd "$(dirname {{tracker_output}})" && python3 -m http.server --bind 127.0.0.1 8000
+```
+Windows (cmd or PowerShell, Python installed):
+```
+copy "{{tracker_path}}\viewer\index.html" "{{tracker_output_dir}}"
+```
+```
+cd /d "{{tracker_output_dir}}" && py -m http.server --bind 127.0.0.1 8000
+```
+Open `http://127.0.0.1:8000`. Re-run `{{setup}} apply tracker` to refresh the data (or schedule it).
+4. Tell every LLM the rule: update the step's state in `Tracker checklist.json` when you start, block or finish work (format: `assets/tracker/CHECKLIST-FORMAT.md`).
+Folders starting with `98`, `95` or `.` are skipped. The tracker scans the vault folder named `Projects`.
+
+## learning
+### Why
+Agents do a lot of things you may never have seen: branches, cron jobs, keys. Learning on the Go is an optional tutor. While an agent works for you it shows a short lesson card only for things you do not know yet, remembers what you learned in a small profile, and can quiz you from a fixed question bank that costs no model tokens. It is off by default because it adds a little text to every task.
+### What it changes
+Creates `{{brain}}/07 Learning/` with `00 Start here.md` and `profile.json` (mode `explain`). Nothing else: no jobs, no connections, and existing files are never overwritten. `profile.json` is private to you and written only by the script `learn.py`. With numbering off the folder is named `Learning`.
+### Do
+1. Ask the user if they want an AI tutor beside their work. If yes, turn the step on:
+```
+{{setup}} init --set learning.enabled=true
+```
+2. Create the folder and profile:
+```
+{{setup}} apply learning
+```
+3. The tutor needs the `learning-on-the-go` skill from the shared skills (step `shared-skills`). Switch the mode any time:
+```
+python3 ~/.agents/skills/learning-on-the-go/scripts/learn.py mode off
+```
+Modes: `off`, `explain` (cards for new things), `teach` (cards plus quick checks).
 
 ## learning
 ### Why
