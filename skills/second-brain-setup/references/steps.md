@@ -1,0 +1,242 @@
+# Steps
+
+One section per step, in order. `brain_setup.py guide <step>` prints a section; with explanations off it leaves out the **Why** parts. Every command, path or text to copy is in its own box.
+
+Words used here: **vault** = the Obsidian folder that holds the second brain. **Terminal** = the app where you type commands (macOS: Terminal; Windows: PowerShell; Linux: your terminal). **Repo** = a folder tracked by git, usually with a copy on GitHub.
+
+## software
+### Why
+A second brain without Obsidian is just loose files, and the sync and backup jobs need git and Python. Each LLM tool you use must be installed before the setup can point it at your rules.
+### Do
+1. Run the check and read the `software` lines:
+```
+{{setup}} check
+```
+2. For each tool marked "not found", open `references/software.md` in this skill and follow its section. Install only what the user wants; required ones are Obsidian, git and Python.
+3. Run the check again. Repeat until `software` is OK (or MANUAL only for tools the user chose to skip).
+
+## config
+### Why
+Your names and choices live in one small file inside the vault (`.second-brain/config.json`, no secrets). Every other step reads it, so nothing is hard-coded and a friend can make different choices.
+### Do
+Ask the user, one question at a time (the default is in brackets):
+1. Your name, as the rules should call you [Owner]
+2. Where the vault folder is or should be [`~/Documents/Obsidian Vault`]
+3. Name of the brain folder inside the vault [`<Name>'s Brain`]
+4. Which LLM tools you use: claude-code, claude-ai, codex, chatgpt, antigravity, gemini-cli, gemini-app
+5. Keep a private copy on GitHub? [yes] If yes, your GitHub user name and a repo name [`my-vault`]
+6. Hourly backup to Google Drive? [yes]
+7. One shared copy of skills for every LLM tool? [yes] If yes, which skills repo (your own, or a public one you trust)
+
+Then write the answers (example; replace the values):
+```
+{{setup}} init --set owner_name="Alex" --set brain_folder="Alex's Brain" --set llms=claude-code,codex,antigravity --set github.user=alex --set github.repo=my-vault
+```
+All keys: `references/config.md`. Run `init` again any time to change one.
+
+## folders
+### Why
+One fixed layout means every LLM finds things in the same place. Numbered folders sort by importance, and each folder has a `00 Start here.md` that says what belongs there, so an LLM never guesses.
+### Do
+1. Preview, then create (existing files are never touched):
+```
+{{setup}} apply folders --dry-run
+```
+```
+{{setup}} apply folders
+```
+2. Open the vault in Obsidian: Obsidian → "Open folder as vault" → choose this folder:
+```
+{{vault}}
+```
+
+## rules
+### Why
+Every LLM reads the same rules first, so they all work the same way: Shared rules (how to work), Autonomy and consent (what they may do without asking you), Operating model (organizer, builder, reviewer, smallest model per task) and Model map. Each tool family also gets a short rules file for its own quirks.
+### Do
+```
+{{setup}} apply rules
+```
+If the check says DIFFERS, the user already has these files with other sections. Ask: keep yours, add a suggested version to the Inbox to merge by hand (`--fix`), or replace (old file goes to trash, `--replace`). Then read `Autonomy and consent.md` together with the user and edit section 2 (what always needs their OK) to their taste.
+
+## knowledge
+### Why
+Shared memory between LLMs: a Change log of every edit, Requests for handoffs between LLMs, Findings for improvement ideas, a Decisions log, Lessons, Skills learnings, and playbooks for restoring a backup, using the trash and syncing skills.
+### Do
+```
+{{setup}} apply knowledge
+```
+
+## trash
+### Why
+Nothing is ever deleted by hand. Removed files go to a dated folder with a purge date, so any mistake can be undone for 2-4 weeks. Purging always needs the owner's OK.
+### Do
+```
+{{setup}} apply trash
+```
+To see what is past its purge date (this never deletes):
+```
+{{setup}} trash
+```
+
+## llm-wiring
+### Why
+Each LLM tool reads one settings file at the start of every session. A short pointer in that file sends it to the vault rules, so you never paste rules into each tool again: change a rule once in the vault, every tool follows it.
+### Do
+1. Ask the user before changing their tools' settings files. Then:
+```
+{{setup}} apply llm-wiring
+```
+It creates the file if missing (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`). If the file exists without a pointer, add it with:
+```
+{{setup}} apply llm-wiring --fix
+```
+2. Chat apps (claude.ai, ChatGPT, Gemini app) can't be set up by a script. Open this note in Obsidian and paste each line into that app's settings, as the note says:
+```
+{{brain}}/99 Owner only/Personalization lines.md
+```
+3. Restart each LLM tool so it reads the new file.
+
+## git-local
+### Why
+Git keeps every version of every note and lets cloud LLMs work on a copy while your computer is off. A secret scan runs before every save to git and blocks the commit if a note looks like it holds a password or key.
+### Do
+```
+{{setup}} apply git-local
+```
+If `.gitignore` or `.gitattributes` DIFFERS, show the missing lines and, on yes:
+```
+{{setup}} apply git-local --fix
+```
+
+## github
+### Why
+A private GitHub repo is the second copy of the brain and the way cloud LLMs (Claude, Codex, ChatGPT) reach it. It must be **private**: the vault holds your notes. A second secret scan (gitleaks) runs on GitHub as a backstop.
+### Do
+1. Sign in to GitHub in the terminal (a browser window opens; never paste a token into a chat):
+```
+gh auth login
+```
+2. Create the private repo (needs the user's yes; replace the name if they chose another):
+```
+gh repo create {{github_repo}} --private
+```
+No GitHub CLI? On github.com: "+" (top right) → New repository → name it → choose **Private** → Create.
+3. Connect the vault and add the GitHub scan file:
+```
+{{setup}} apply github
+```
+4. First upload (in the terminal):
+```
+cd "{{vault}}"
+```
+```
+git add -A
+```
+```
+git commit -m "First commit of my second brain"
+```
+```
+git push -u origin main
+```
+If the commit is blocked by the secret scan, it names the file and line: move that secret out of the vault (into a password manager), then commit again.
+
+## sync-job
+### Why
+A small script keeps the vault and GitHub in step every 5 minutes, with no LLM and no tokens. If the same note changed in both places, it keeps both versions and writes `SYNC CONFLICT.md` in the Inbox for you to merge.
+### Do
+1. Ask the user, then install:
+```
+{{setup}} apply sync-job
+```
+2. Per system:
+- **macOS:** it installs a launchd job. If the vault is inside Documents, Desktop, Downloads or iCloud, macOS blocks background jobs from reading it, so the setup also makes a tiny app (`~/Applications/VaultSync.app`). Give it access (see `mac-permissions` below).
+- **Linux:** it adds a line to your crontab (`crontab -l` shows it).
+- **Windows:** the setup prints a `schtasks` command. Open PowerShell and run it as printed. It needs Git for Windows (it brings Git Bash).
+3. Wait 5 minutes, then check it pushed:
+```
+{{setup}} check
+```
+Log file, if something looks wrong:
+```
+{{log_dir}}/vault-sync.log
+```
+
+## mac-permissions
+### Why
+macOS protects Documents, Desktop and Downloads. A background job can only read the vault there if you allow it once, in System Settings.
+### Do
+1. Open System Settings → Privacy & Security → Full Disk Access.
+2. Click "+", press Cmd+Shift+G and paste:
+```
+~/Applications
+```
+3. Choose `VaultSync.app` and turn it on. Do the same for `VaultBackup.app` after the backup step.
+
+## backup-job
+### Why
+The third copy: every hour, changed files are copied to Google Drive, with 30 days of old versions and 3 daily full zips. It is plain Python, zero tokens. It also pulls back files you edited directly in Drive (for example from your phone). Restore guide: `{{brain}}/04 Knowledge/Playbooks/Restore from backup.md`.
+### Do
+1. Install Google Drive for desktop and sign in (`references/software.md#google-drive`). The backup goes to this folder in your Drive:
+```
+{{backup_folder}}
+```
+2. Ask the user, then install:
+```
+{{setup}} apply backup-job
+```
+On macOS give `VaultBackup.app` Full Disk Access (`mac-permissions` above). On Windows run the printed `schtasks` command. On Linux there is no Google Drive app: set `backup.drive_root` to a synced folder (for example one kept by rclone), or turn the backup off.
+3. Test it once by hand (prints what it would copy, changes nothing):
+```
+python3 "{{bin_dir}}/vault_backup.py" --dry-run
+```
+4. After the next hourly run, check `{{bridge}}/Backup log.md` in Obsidian: the newest entry should say OK.
+
+## health-check
+### Why
+Jobs that fail silently are worse than no jobs. After every backup, a zero-token check looks at the sync and backup logs and, on a problem, writes `HEALTH ALERT.md` in your Inbox with the fix. When things are fine again it moves the alert to the trash by itself.
+### Do
+Installed with the backup job. Run it once by hand:
+```
+python3 "{{bin_dir}}/health_check.py" --backup-rc 0
+```
+It prints `OK` or the problems.
+
+## shared-skills
+### Why
+Skills are reusable instructions for LLMs. Instead of installing each skill separately in every tool, one copy lives in `~/.agents/skills` and every tool (Claude Code, Codex, Antigravity, Gemini CLI) sees it through a link. A skill added once works everywhere.
+### Do
+1. You need a skills repo that has `tools/sync_skills.py` and `shared-skills.json` (your own fork of a public one is best). Save its address:
+```
+{{setup}} init --set skills.repo_url=https://github.com/<user>/<skills-repo> --set skills.local_path=~/Projects/<skills-repo>
+```
+2. Ask the user, then clone it and link every skill:
+```
+{{setup}} apply shared-skills
+```
+3. Restart each LLM tool. Daily start rule (also in `{{brain}}/04 Knowledge/Playbooks/Shared skills.md`):
+```
+git -C {{skills_path}} pull
+```
+```
+python3 {{skills_path}}/tools/sync_skills.py
+```
+Audit every third-party skill before adding it.
+
+## projects
+### Why
+Every project gets the same small frame: a State block at the top of its `00 Start here.md` (status, next step, open questions) so any LLM can pick it up cold, and a `91 Findings.md` for improvement ideas.
+### Do
+```
+{{setup}} apply projects
+```
+For existing projects that lack the State block, show the user the list and add the block (`{{brain}}/04 Knowledge/Templates.md`) with their OK. New project later: make a folder `{{projects}}/NN <name>/`, then run the same command.
+
+## finish
+### Why
+A last check proves every part works, and shows what is left on purpose.
+### Do
+```
+{{setup}} check
+```
+Show the user the table. Anything still MANUAL needs a reason they accepted. Then remind them: the Change log, Requests and Findings in `{{bridge}}/` are how their LLMs keep each other informed.

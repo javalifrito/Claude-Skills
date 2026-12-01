@@ -1,0 +1,21 @@
+#!/bin/bash
+# Blocks commits whose staged text looks like a secret. Prints file + line numbers only, never the match.
+# Same check runs on GitHub (gitleaks workflow). Installed by second-brain-setup.
+# .githooks/allowlist: "<rule><TAB><path>" where rule = all | password.
+STRONG='AIza[0-9A-Za-z_-]{35}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{10,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|[0-9]{8,10}:[A-Za-z0-9_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|[sr]k_live_[0-9A-Za-z]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|[a-z]+://[^/[:space:]:@]+:[^/[:space:]:@$\{]{6,}@'
+WEAK='password[[:space:]]*[:=][[:space:]]*[^[:space:]]'
+ENVSET='^[[:space:]]*(export[[:space:]]+)?[A-Z0-9_]*(TOKEN|SECRET|API_KEY|APIKEY|PASSWD|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*[[:space:]]*=[[:space:]]*["'\'']?[A-Za-z0-9_+/=.:-]{16,}'
+AL="$(git rev-parse --show-toplevel)/.githooks/allowlist"
+allowed() { [ -f "$AL" ] && grep -qxF "$1	$2" "$AL"; }
+OUT=$(mktemp)
+git diff --cached --name-only --diff-filter=ACM -z | while IFS= read -r -d '' f; do
+  allowed all "$f" && continue
+  l=$(git show ":$f" 2>/dev/null | grep -aEn "$STRONG" | cut -d: -f1 | tr '\n' ',' | sed 's/,$//')
+  if ! allowed password "$f"; then
+    w=$( { git show ":$f" 2>/dev/null | grep -aEin "$WEAK"; git show ":$f" 2>/dev/null | grep -aEn "$ENVSET"; } | cut -d: -f1 | sort -un | tr '\n' ',' | sed 's/,$//')
+    [ -n "$w" ] && l="${l:+$l,}$w"
+  fi
+  [ -n "$l" ] && echo "BLOCKED: possible secret in '$f' (line(s): $l)" >> "$OUT"
+done
+if [ -s "$OUT" ]; then cat "$OUT"; rm -f "$OUT"; echo "Commit blocked. Move the secret to your password manager or gitignore the file, then retry."; exit 1; fi
+rm -f "$OUT"; exit 0

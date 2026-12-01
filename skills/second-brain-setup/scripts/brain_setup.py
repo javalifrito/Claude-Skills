@@ -1,0 +1,944 @@
+#!/usr/bin/env python3
+"""Set up, check or repair a multi-LLM Obsidian second brain.
+
+Any LLM (or a person) runs this. It never overwrites and never deletes:
+  init   write the config (names and choices) into <vault>/.second-brain/config.json
+  check  show every step: ok | missing | differs | manual | off | blocked
+  apply  create only what is missing (add --fix to also add missing lines or
+         sections to existing files, after the user said yes)
+  trash  list dated trash folders whose purge date has passed (never purges)
+
+Examples:
+  python3 brain_setup.py init --vault "~/Documents/Obsidian Vault" --set owner_name=Alex
+  python3 brain_setup.py check
+  python3 brain_setup.py apply folders rules --dry-run
+  python3 brain_setup.py apply sync-job
+
+Python 3.9+, standard library only. Steps and their manual guides:
+references/steps.md next to this script.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Tuple
+
+SKILL = Path(__file__).resolve().parent.parent
+ASSETS = SKILL / "assets"
+POINTER = Path("~/.second-brain/vault-path")
+MARK_START = "<!-- second-brain:start -->"
+MARK_END = "<!-- second-brain:end -->"
+PURGE_DAYS = 21
+
+# ---------------------------------------------------------------- config
+
+DEFAULTS: Dict = {
+    "owner_name": "Owner",
+    "vault_path": "~/Documents/Obsidian Vault",
+    "brain_folder": "My Brain",
+    "projects_folder": "Projects",
+    "trash_folder": "98 Trash",
+    "first_project": "01 Second Brain",
+    "explain": True,
+    "llms": ["claude-code", "codex", "antigravity"],
+    "github": {"enabled": True, "user": "", "repo": "my-vault"},
+    "backup": {"enabled": True, "provider": "google-drive",
+               "folder": "Second-brain-backups/obsidian-vault", "drive_root": ""},
+    "jobs": {"label_prefix": "com.secondbrain", "sync_minutes": 5, "backup_minutes": 60,
+             "bin_dir": "~/bin", "log_dir": "", "app_wrapper": "auto"},
+    "skills": {"enabled": True, "repo_url": "", "local_path": "~/Projects/skills"},
+}
+
+LLM_WIRING = {  # tool -> (always-on rules file, folder that proves the tool is installed)
+    "claude-code": ("~/.claude/CLAUDE.md", "~/.claude"),
+    "codex": ("~/.codex/AGENTS.md", "~/.codex"),
+    "antigravity": ("~/.gemini/GEMINI.md", "~/.gemini"),
+    "gemini-cli": ("~/.gemini/GEMINI.md", "~/.gemini"),
+}
+ADAPTERS = {  # llm -> adapter template (vault/__BRAIN__/01 LLM Rules/...)
+    "claude-code": "CLAUDE/Claude rules.md", "claude-ai": "CLAUDE/Claude rules.md",
+    "codex": "CHATGPT/ChatGPT rules.md", "chatgpt": "CHATGPT/ChatGPT rules.md",
+    "antigravity": "GEMINI/Gemini rules.md", "gemini-cli": "GEMINI/Gemini rules.md",
+    "gemini-app": "GEMINI/Gemini rules.md",
+}
+
+
+def merge(base: Dict, over: Dict) -> Dict:
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = merge(base[k], v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
+    return out
+
+
+def os_name() -> str:
+    s = platform.system()
+    return {"Darwin": "macos", "Windows": "windows"}.get(s, "linux")
+
+
+class Ctx:
+    def __init__(self, vault: Path, home: Path, cfg: Dict, osn: str):
+        self.vault, self.home, self.cfg, self.os = vault, home, cfg, osn
+
+    def p(self, s: str) -> Path:
+        return self.home / s[2:] if s.startswith("~/") else Path(s)
+
+    @property
+    def brain(self) -> Path:
+        return self.vault / self.cfg["brain_folder"]
+
+    @property
+    def log_dir(self) -> Path:
+        d = self.cfg["jobs"].get("log_dir")
+        if d:
+            return self.p(d)
+        return {"macos": self.p("~/Library/Logs"), "windows": self.p("~/AppData/Local/second-brain/logs")}.get(
+            self.os, self.p("~/.local/state/second-brain"))
+
+    @property
+    def bin_dir(self) -> Path:
+        return self.p(self.cfg["jobs"]["bin_dir"])
+
+    def tokens(self) -> Dict[str, str]:
+        c = self.cfg
+        gh = c["github"]
+        return {
+            "owner": c["owner_name"], "brain": c["brain_folder"], "projects": c["projects_folder"],
+            "trash": c["trash_folder"], "vault": str(self.vault), "log_dir": str(self.log_dir),
+            "bin_dir": str(self.bin_dir), "inbox": c["brain_folder"] + "/05 Inbox",
+            "bridge": c["brain_folder"] + "/06 Bridge",
+            "github_repo": (gh.get("user") + "/" + gh.get("repo")) if gh.get("user") else "<your-user>/" + gh.get("repo", "my-vault"),
+            "skills_repo": c["skills"].get("repo_url") or "<your skills repo>",
+            "skills_path": c["skills"]["local_path"],
+            "backup_folder": c["backup"]["folder"], "label_prefix": c["jobs"]["label_prefix"],
+            "first_project": c["first_project"], "today": dt.date.today().isoformat(),
+            "purge_date": (dt.date.today() + dt.timedelta(days=PURGE_DAYS)).isoformat(),
+            "python": sys.executable or "python3",
+            "drive_root": c["backup"].get("drive_root", ""),
+            "skill_dir": str(SKILL),
+            "setup": '"%s" "%s" --vault "%s"' % (sys.executable or "python3", SKILL / "scripts" / "brain_setup.py", self.vault),
+        }
+
+    def render(self, text: str) -> str:
+        for k, v in self.tokens().items():
+            text = text.replace("{{" + k + "}}", v)
+        return text
+
+    def render_path(self, rel: str) -> str:
+        return (rel.replace("__BRAIN__", self.cfg["brain_folder"]).replace("__PROJECTS__", self.cfg["projects_folder"])
+                .replace("__TRASH__", self.cfg["trash_folder"]))
+
+
+def find_vault(arg: Optional[str], home: Path) -> Path:
+    if arg:
+        return Path(os.path.expanduser(arg)).resolve()
+    if os.environ.get("SECOND_BRAIN_VAULT"):
+        return Path(os.path.expanduser(os.environ["SECOND_BRAIN_VAULT"])).resolve()
+    ptr = home / ".second-brain" / "vault-path"
+    if ptr.exists():
+        return Path(ptr.read_text(encoding="utf-8").strip())
+    return home / "Documents" / "Obsidian Vault"
+
+
+def load_cfg(vault: Path) -> Tuple[Dict, bool]:
+    f = vault / ".second-brain" / "config.json"
+    if not f.exists():
+        return merge(DEFAULTS, {}), False
+    return merge(DEFAULTS, json.loads(f.read_text(encoding="utf-8"))), True
+
+
+# ---------------------------------------------------------------- helpers
+
+R = Tuple[str, List[str]]  # (status, details)
+
+
+def run(cmd: List[str], cwd: Optional[Path] = None, timeout: int = 20, inp: Optional[str] = None) -> Tuple[int, str]:
+    try:
+        r = subprocess.run(cmd, cwd=str(cwd) if cwd else None, capture_output=True, text=True,
+                           timeout=timeout, input=inp)
+        return r.returncode, (r.stdout + r.stderr).strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 127, str(e)
+
+
+def headings(text: str) -> List[str]:
+    out, fenced = [], False
+    for l in text.splitlines():
+        if l.startswith("```"):
+            fenced = not fenced
+        elif l.startswith("## ") and not fenced:
+            out.append(l.strip())
+    return out
+
+
+def norm(h: str) -> str:
+    """'## Bridge (mother rule)' -> 'bridge': dates and notes in brackets never count as a difference."""
+    return re.sub(r"\s+", " ", re.sub(r"\(.*?\)", "", h[3:])).strip().lower()
+
+
+def templates(sub: str) -> List[Path]:
+    root = ASSETS / sub
+    return sorted(p for p in root.rglob("*") if p.is_file() and p.name != ".gitkeep")
+
+
+def file_status(src: Path, dst: Path, ctx: Ctx) -> R:
+    """missing | ok | differs (template ## headings absent from the existing file)."""
+    if not dst.exists():
+        return "missing", [str(dst.relative_to(ctx.vault)) if ctx.vault in dst.parents else str(dst)]
+    if src.suffix != ".md":
+        return "ok", []
+    want = headings(ctx.render(src.read_text(encoding="utf-8")))
+    have = [norm(h) for h in headings(dst.read_text(encoding="utf-8", errors="ignore"))]
+    gone = [h for h in want if not any(x.startswith(norm(h)) for x in have)]
+    if gone:
+        return "differs", ["%s lacks: %s" % (dst.name, ", ".join(gone))]
+    return "ok", []
+
+
+def worst(results: List[R]) -> R:
+    order = ["blocked", "differs", "missing", "manual", "ok"]
+    det: List[str] = []
+    st = "ok"
+    for s, d in results:
+        det += d
+        if order.index(s) < order.index(st):
+            st = s
+    return st, det
+
+
+def trash_old(ctx: Ctx, path: Path, dry: bool, log: List[str]) -> None:
+    day = dt.date.today().isoformat()
+    dest = ctx.vault / ctx.cfg["trash_folder"] / day
+    log.append("trash %s -> %s/" % (path.name, dest.relative_to(ctx.vault)))
+    if dry:
+        return
+    dest.mkdir(parents=True, exist_ok=True)
+    readme = dest / "README.txt"
+    if not readme.exists():
+        readme.write_text("Moved here by second-brain-setup on %s.\nPurge date: %s (only with the owner's OK).\n"
+                          % (day, (dt.date.today() + dt.timedelta(days=PURGE_DAYS)).isoformat()), encoding="utf-8")
+    target = dest / path.name
+    n = 1
+    while target.exists():
+        target = dest / ("%s (%d)%s" % (path.stem, n, path.suffix))
+        n += 1
+    shutil.move(str(path), str(target))
+
+
+def write_new(dst: Path, text: str, dry: bool, log: List[str], mode: Optional[int] = None) -> None:
+    log.append("create %s" % dst)
+    if dry:
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text(text, encoding="utf-8")
+    if mode:
+        dst.chmod(mode)
+
+
+def propose(ctx: Ctx, dst: Path, text: str, dry: bool, log: List[str]) -> None:
+    """A differing file is never changed: the template goes to the Inbox for a manual merge."""
+    rel = dst.relative_to(ctx.vault) if ctx.vault in dst.parents else Path(dst.name)
+    out = ctx.brain / "05 Inbox" / "setup proposals" / rel
+    log.append("proposal %s (merge by hand or re-run with --replace)" % out.relative_to(ctx.vault))
+    if not dry:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+
+
+def sync_files(ctx: Ctx, pairs: List[Tuple[Path, Path]], dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    for src, dst in pairs:
+        text = ctx.render(src.read_text(encoding="utf-8"))
+        st, _ = file_status(src, dst, ctx)
+        if st == "missing":
+            write_new(dst, text, dry, log)
+        elif st == "differs" and replace:
+            trash_old(ctx, dst, dry, log)
+            write_new(dst, text, dry, log)
+        elif st == "differs" and fix:
+            propose(ctx, dst, text, dry, log)
+
+
+# ---------------------------------------------------------------- steps
+
+def vault_pairs(ctx: Ctx, only: Callable[[str], bool]) -> List[Tuple[Path, Path]]:
+    out = []
+    for src in templates("vault"):
+        rel = src.relative_to(ASSETS / "vault").as_posix()
+        if not only(rel):
+            continue
+        if "/01 LLM Rules/" in rel and rel.split("/01 LLM Rules/")[1] in set(ADAPTERS.values()):
+            if rel.split("/01 LLM Rules/")[1] not in {ADAPTERS[l] for l in ctx.cfg["llms"] if l in ADAPTERS}:
+                continue
+        out.append((src, ctx.vault / ctx.render_path(rel)))
+    return out
+
+
+def is_rules(rel: str) -> bool:
+    return "/01 LLM Rules/" in rel
+
+
+def is_knowledge(rel: str) -> bool:
+    return "/04 Knowledge/" in rel or "/06 Bridge/" in rel
+
+
+def is_skeleton(rel: str) -> bool:
+    return not (is_rules(rel) or is_knowledge(rel))
+
+
+SOFTWARE = [  # id, needed when (config predicate), commands to find, app paths per OS
+    ("obsidian", lambda c: True, ["obsidian"], {"macos": ["/Applications/Obsidian.app", "~/Applications/Obsidian.app"],
+                                               "windows": ["~/AppData/Local/Programs/Obsidian/Obsidian.exe", "~/AppData/Local/Obsidian/Obsidian.exe"],
+                                               "linux": ["/opt/Obsidian", "/var/lib/flatpak/app/md.obsidian.Obsidian", "~/Applications/Obsidian.AppImage"]}),
+    ("git", lambda c: True, ["git"], {}),
+    ("python", lambda c: True, ["python3", "python", "py"], {}),
+    ("gh", lambda c: c["github"]["enabled"], ["gh"], {}),
+    ("google-drive", lambda c: c["backup"]["enabled"], [], {"macos": ["/Applications/Google Drive.app"],
+                                                           "windows": ["C:/Program Files/Google/Drive File Stream"], "linux": []}),
+    ("claude-code", lambda c: "claude-code" in c["llms"], ["claude"], {}),
+    ("codex", lambda c: "codex" in c["llms"], ["codex"], {}),
+    ("antigravity", lambda c: "antigravity" in c["llms"], ["antigravity"], {"macos": ["/Applications/Antigravity.app"],
+                                                                              "windows": ["~/AppData/Local/Programs/Antigravity/Antigravity.exe"], "linux": []}),
+    ("gemini-cli", lambda c: "gemini-cli" in c["llms"], ["gemini"], {}),
+]
+REQUIRED_SOFTWARE = {"obsidian", "git", "python"}
+
+
+def found_software(ctx: Ctx, cmds: List[str], paths: Dict[str, List[str]]) -> bool:
+    return any(shutil.which(c) for c in cmds) or any(ctx.p(x).exists() for x in paths.get(ctx.os, []))
+
+
+def s_software(ctx: Ctx) -> R:
+    res: List[R] = []
+    if sys.version_info < (3, 9):
+        res.append(("missing", ["python: 3.9 or newer needed (this is %d.%d)" % sys.version_info[:2]]))
+    for sid, needed, cmds, paths in SOFTWARE:
+        if not needed(ctx.cfg) or found_software(ctx, cmds, paths):
+            continue
+        how = "install guide: references/software.md#%s" % sid
+        if sid in REQUIRED_SOFTWARE:
+            res.append(("missing", ["%s not found (required) · %s" % (sid, how)]))
+        else:
+            res.append(("manual", ["%s not found (or installed somewhere unusual) · %s" % (sid, how)]))
+    return worst(res or [("ok", [])])
+
+
+def s_config(ctx: Ctx) -> R:
+    f = ctx.vault / ".second-brain" / "config.json"
+    if not f.exists():
+        return "missing", ["run: brain_setup.py init --vault <path> --set owner_name=<name> ..."]
+    det = []
+    if ctx.cfg["owner_name"] == DEFAULTS["owner_name"]:
+        det.append("owner_name is still the default")
+    return ("differs" if det else "ok"), det
+
+
+def s_files(pred: Callable[[str], bool]) -> Callable[[Ctx], R]:
+    def check(ctx: Ctx) -> R:
+        return worst([file_status(s, d, ctx) for s, d in vault_pairs(ctx, pred)] or [("ok", [])])
+    return check
+
+
+def a_files(pred: Callable[[str], bool]):
+    def apply(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+        if not dry:
+            ctx.vault.mkdir(parents=True, exist_ok=True)
+        sync_files(ctx, vault_pairs(ctx, pred), dry, fix, replace, log)
+    return apply
+
+
+def block_text(ctx: Ctx) -> str:
+    return ctx.render((ASSETS / "wiring" / "pointer.md").read_text(encoding="utf-8")).strip()
+
+
+def wiring_targets(ctx: Ctx) -> List[Tuple[str, Path, Path]]:
+    seen, out = set(), []
+    for llm in ctx.cfg["llms"]:
+        if llm in LLM_WIRING:
+            f, proof = LLM_WIRING[llm]
+            if f not in seen:
+                seen.add(f)
+                out.append((llm, ctx.p(f), ctx.p(proof)))
+    return out
+
+
+def s_wiring(ctx: Ctx) -> R:
+    res = []
+    for llm, f, proof in wiring_targets(ctx):
+        if not proof.exists():
+            res.append(("manual", ["%s not installed here (%s missing); skip or install it first" % (llm, proof)]))
+        elif not f.exists():
+            res.append(("missing", [str(f)]))
+        else:
+            t = f.read_text(encoding="utf-8", errors="ignore")
+            if MARK_START in t or "01 LLM Rules/Shared rules.md" in t:
+                res.append(("ok", []))
+            else:
+                res.append(("differs", ["%s has no pointer to the vault rules" % f]))
+    return worst(res or [("ok", [])])
+
+
+def a_wiring(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    for llm, f, proof in wiring_targets(ctx):
+        if not proof.exists():
+            continue
+        block = MARK_START + "\n" + block_text(ctx) + "\n" + MARK_END + "\n"
+        if not f.exists():
+            write_new(f, block, dry, log)
+            continue
+        t = f.read_text(encoding="utf-8", errors="ignore")
+        if (MARK_START in t or "01 LLM Rules/Shared rules.md" in t) or not fix:
+            continue
+        log.append("append pointer block to %s" % f)
+        if not dry:
+            with open(f, "a", encoding="utf-8") as h:
+                h.write("\n" + block)
+
+
+GIT_FILES = [("automations/gitignore", ".gitignore"), ("automations/gitattributes", ".gitattributes"),
+             ("automations/pre-commit", ".githooks/pre-commit")]
+
+
+def lines_missing(src_text: str, dst: Path) -> List[str]:
+    have = set(l.strip() for l in dst.read_text(encoding="utf-8", errors="ignore").splitlines())
+    return [l for l in src_text.splitlines() if l.strip() and not l.startswith("#") and l.strip() not in have]
+
+
+def s_git_local(ctx: Ctx) -> R:
+    if not (ctx.vault / ".git").exists():
+        return "missing", ["vault is not a git repository"]
+    res = []
+    for src, rel in GIT_FILES:
+        dst = ctx.vault / rel
+        text = ctx.render((ASSETS / src).read_text(encoding="utf-8"))
+        if not dst.exists():
+            res.append(("missing", [rel]))
+        elif rel != ".githooks/pre-commit" and lines_missing(text, dst):
+            res.append(("differs", ["%s lacks %d line(s): %s" % (rel, len(lines_missing(text, dst)),
+                                                                  "; ".join(lines_missing(text, dst)[:4]))]))
+    code, out = run(["git", "config", "core.hooksPath"], ctx.vault)
+    if out.strip() != ".githooks":
+        res.append(("missing", ["git core.hooksPath is not .githooks (secret scan inactive)"]))
+    return worst(res or [("ok", [])])
+
+
+def a_git_local(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    if not (ctx.vault / ".git").exists():
+        log.append("git init -b main in vault")
+        if not dry:
+            run(["git", "init", "-q", "-b", "main"], ctx.vault)
+    for src, rel in GIT_FILES:
+        dst = ctx.vault / rel
+        text = ctx.render((ASSETS / src).read_text(encoding="utf-8"))
+        if not dst.exists():
+            write_new(dst, text, dry, log, 0o755 if rel.endswith("pre-commit") else None)
+        elif fix and rel != ".githooks/pre-commit":
+            miss = lines_missing(text, dst)
+            if miss:
+                log.append("append %d line(s) to %s" % (len(miss), rel))
+                if not dry:
+                    with open(dst, "a", encoding="utf-8") as h:
+                        h.write("\n# added by second-brain-setup %s\n" % dt.date.today() + "\n".join(miss) + "\n")
+    if not dry and (ctx.vault / ".git").exists():
+        code, out = run(["git", "config", "core.hooksPath"], ctx.vault)
+        if out.strip() != ".githooks":
+            log.append("git config core.hooksPath .githooks")
+            run(["git", "config", "core.hooksPath", ".githooks"], ctx.vault)
+    elif dry:
+        log.append("git config core.hooksPath .githooks (if not set)")
+
+
+def s_github(ctx: Ctx) -> R:
+    if not (ctx.vault / ".git").exists():
+        return "blocked", ["needs git-local"]
+    res = []
+    code, url = run(["git", "remote", "get-url", "origin"], ctx.vault)
+    if code != 0:
+        res.append(("missing", ["no 'origin' remote: create a PRIVATE repo, then apply github (guide: steps.md#github)"]))
+    else:
+        code, out = run(["git", "ls-remote", "--heads", "origin"], ctx.vault, timeout=25)
+        if code != 0:
+            res.append(("manual", ["origin %s not reachable from here (sign-in?)" % url]))
+        if shutil.which("gh"):
+            c2, vis = run(["gh", "repo", "view", url, "--json", "visibility", "-q", ".visibility"], ctx.vault)
+            if c2 == 0 and vis.strip().upper() == "PUBLIC":
+                res.append(("differs", ["vault repo is PUBLIC: make it private"]))
+    for src, rel in [("automations/secret-scan.yml", ".github/workflows/secret-scan.yml"),
+                     ("automations/gitleaks.toml", ".gitleaks.toml")]:
+        if not (ctx.vault / rel).exists():
+            res.append(("missing", [rel]))
+    return worst(res or [("ok", [])])
+
+
+def a_github(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    for src, rel in [("automations/secret-scan.yml", ".github/workflows/secret-scan.yml"),
+                     ("automations/gitleaks.toml", ".gitleaks.toml")]:
+        if not (ctx.vault / rel).exists():
+            write_new(ctx.vault / rel, ctx.render((ASSETS / src).read_text(encoding="utf-8")), dry, log)
+    gh = ctx.cfg["github"]
+    code, _ = run(["git", "remote", "get-url", "origin"], ctx.vault)
+    if code != 0 and gh.get("user"):
+        url = "https://github.com/%s/%s.git" % (gh["user"], gh["repo"])
+        log.append("git remote add origin %s (the repo must exist and be private: steps.md#github)" % url)
+        if not dry:
+            run(["git", "remote", "add", "origin", url], ctx.vault)
+
+
+# --- scheduled jobs
+
+def job_label(ctx: Ctx, job: str) -> str:
+    return ctx.cfg["jobs"]["label_prefix"] + "." + job
+
+
+def protected_mac_folder(ctx: Ctx) -> bool:
+    v = str(ctx.vault)
+    return any(v.startswith(str(ctx.p(d))) for d in ("~/Documents", "~/Desktop", "~/Downloads", "~/Library/Mobile Documents"))
+
+
+def use_app(ctx: Ctx) -> bool:
+    w = ctx.cfg["jobs"].get("app_wrapper", "auto")
+    return ctx.os == "macos" and (w is True or (w == "auto" and protected_mac_folder(ctx)))
+
+
+def app_name(job: str) -> str:
+    return {"vault-sync": "VaultSync", "vault-backup": "VaultBackup"}[job]
+
+
+def sched_status(ctx: Ctx, job: str) -> R:
+    label = job_label(ctx, job)
+    if ctx.os == "macos":
+        pl = ctx.p("~/Library/LaunchAgents/%s.plist" % label)
+        if not pl.exists():
+            return "missing", ["launchd job %s not installed" % label]
+        if use_app(ctx) and not ctx.p("~/Applications/%s.app" % app_name(job)).exists():
+            return "missing", ["~/Applications/%s.app (lets the job read a protected folder)" % app_name(job)]
+        return "ok", []
+    if ctx.os == "linux":
+        code, out = run(["crontab", "-l"])
+        return ("ok", []) if "# second-brain:" + job in out else ("missing", ["cron line for %s" % job])
+    code, _ = run(["schtasks", "/Query", "/TN", "SecondBrain\\" + job])
+    return ("ok", []) if code == 0 else ("manual", ["Task Scheduler task SecondBrain\\%s: run the command from 'apply'" % job])
+
+
+def minutes(ctx: Ctx, job: str) -> int:
+    return int(ctx.cfg["jobs"]["sync_minutes" if job == "vault-sync" else "backup_minutes"])
+
+
+def sched_apply(ctx: Ctx, job: str, dry: bool, log: List[str]) -> None:
+    script = ctx.bin_dir / (job + ".sh")
+    label, mins = job_label(ctx, job), minutes(ctx, job)
+    if ctx.os == "macos":
+        prog = str(script)
+        if use_app(ctx):
+            app = ctx.p("~/Applications/%s.app" % app_name(job))
+            prog = str(app / "Contents" / "MacOS" / "applet")
+            if not app.exists():
+                log.append("osacompile %s (then grant it Full Disk Access: steps.md#mac-permissions)" % app)
+                if not dry:
+                    app.parent.mkdir(parents=True, exist_ok=True)
+                    run(["osacompile", "-o", str(app), "-e", 'do shell script "/bin/bash \\"%s\\""' % script])
+        pl = ctx.p("~/Library/LaunchAgents/%s.plist" % label)
+        if not pl.exists():
+            t = (ASSETS / "automations" / "launchd.plist").read_text(encoding="utf-8")
+            args = "<string>%s</string>" % prog if use_app(ctx) else "<string>/bin/bash</string><string>%s</string>" % script
+            t = ctx.render(t).replace("{{label}}", label).replace("{{args}}", args).replace(
+                "{{seconds}}", str(mins * 60)).replace("{{log}}", str(ctx.log_dir / (job + ".log")))
+            write_new(pl, t, dry, log)
+            log.append("launchctl load %s" % pl)
+            if not dry:
+                run(["launchctl", "load", str(pl)])
+    elif ctx.os == "linux":
+        code, cur = run(["crontab", "-l"])
+        if "# second-brain:" + job not in cur:
+            every = "*/%d * * * *" % mins if mins < 60 else "%d * * * *" % (7 if job == "vault-backup" else 0)
+            line = "%s /bin/bash '%s' >/dev/null 2>&1 # second-brain:%s" % (every, script, job)
+            log.append("crontab add: " + line)
+            if not dry:
+                base = cur.rstrip("\n") + "\n" if code == 0 and cur.strip() else ""
+                run(["crontab", "-"], inp=base + line + "\n")
+    else:
+        bash = shutil.which("bash") or r"C:\Program Files\Git\bin\bash.exe"
+        sc = "MINUTE /MO %d" % mins if mins < 60 else "HOURLY"
+        log.append('MANUAL (PowerShell): schtasks /Create /F /SC %s /TN "SecondBrain\\%s" /TR "\\"%s\\" -l \\"%s\\""'
+                   % (sc, job, bash, script.as_posix()))
+
+
+def install_bin(ctx: Ctx, names: List[str], dry: bool, log: List[str]) -> None:
+    for n in names:
+        src = ASSETS / "automations" / n
+        dst = ctx.bin_dir / n
+        text = ctx.render(src.read_text(encoding="utf-8"))
+        if not dst.exists():
+            write_new(dst, text, dry, log, 0o755)
+        elif dst.read_text(encoding="utf-8", errors="ignore") != text:
+            log.append("keep %s (differs from the skill's version; compare before replacing)" % dst)
+
+
+def bin_status(ctx: Ctx, names: List[str]) -> R:
+    res = []
+    for n in names:
+        dst = ctx.bin_dir / n
+        if not dst.exists():
+            res.append(("missing", [str(dst)]))
+        elif dst.read_text(encoding="utf-8", errors="ignore") != ctx.render((ASSETS / "automations" / n).read_text(encoding="utf-8")):
+            res.append(("differs", ["%s differs from the skill's version (yours may be newer: compare)" % dst]))
+    return worst(res or [("ok", [])])
+
+
+def age_min(p: Path) -> Optional[float]:
+    try:
+        t = dt.datetime.strptime(p.read_text().strip(), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    except (OSError, ValueError):
+        return None
+    return (dt.datetime.now(dt.timezone.utc) - t).total_seconds() / 60
+
+
+def s_sync(ctx: Ctx) -> R:
+    if not ctx.cfg["github"]["enabled"]:
+        return "off", []
+    if not (ctx.vault / ".git").exists():
+        return "blocked", ["needs git-local and github"]
+    res = [bin_status(ctx, ["vault-sync.sh"]), sched_status(ctx, "vault-sync")]
+    a = age_min(ctx.log_dir / "vault-sync-last.txt")
+    if a is None:
+        res.append(("manual", ["no successful push recorded yet (%s)" % (ctx.log_dir / "vault-sync-last.txt")]))
+    elif a > 30:
+        res.append(("differs", ["last push %d min ago: read %s" % (a, ctx.log_dir / "vault-sync.log")]))
+    return worst(res)
+
+
+def a_sync(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    if not dry:
+        ctx.log_dir.mkdir(parents=True, exist_ok=True)
+    install_bin(ctx, ["vault-sync.sh"], dry, log)
+    sched_apply(ctx, "vault-sync", dry, log)
+
+
+def drive_root(ctx: Ctx) -> Optional[Path]:
+    if ctx.cfg["backup"].get("drive_root"):
+        return ctx.p(ctx.cfg["backup"]["drive_root"])
+    if ctx.os == "macos":
+        hits = sorted((ctx.home / "Library" / "CloudStorage").glob("GoogleDrive-*/My Drive"))
+        return hits[0] if hits else None
+    for c in (Path("G:/My Drive"), ctx.home / "Google Drive" / "My Drive", ctx.home / "My Drive"):
+        if c.exists():
+            return c
+    return None
+
+
+def s_backup(ctx: Ctx) -> R:
+    if not ctx.cfg["backup"]["enabled"]:
+        return "off", []
+    res = []
+    if drive_root(ctx) is None:
+        res.append(("manual", ["Google Drive for desktop folder not found (install it, or set backup.drive_root)"]))
+    res += [bin_status(ctx, ["vault_backup.py", "vault-backup.sh"]), sched_status(ctx, "vault-backup")]
+    log = ctx.vault / ctx.cfg["brain_folder"] / "06 Bridge" / "Backup log.md"
+    if not log.exists():
+        res.append(("manual", ["no backup has run yet (Backup log.md missing)"]))
+    else:
+        runs = [l for l in log.read_text(encoding="utf-8", errors="ignore").splitlines() if l.startswith("### ")]
+        if runs and "FAILED" in runs[0]:
+            res.append(("differs", ["last backup FAILED: read Backup log.md"]))
+    return worst(res)
+
+
+def a_backup(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    if not dry:
+        ctx.log_dir.mkdir(parents=True, exist_ok=True)
+    install_bin(ctx, ["vault_backup.py", "health_check.py", "vault-backup.sh"], dry, log)
+    sched_apply(ctx, "vault-backup", dry, log)
+
+
+def s_health(ctx: Ctx) -> R:
+    if not ctx.cfg["backup"]["enabled"]:
+        return "off", []  # it runs from the hourly backup launcher
+    st = bin_status(ctx, ["health_check.py"])
+    if st[0] != "ok":
+        return st
+    hl = ctx.log_dir / "vault-health.log"
+    if not hl.exists():
+        return "manual", ["health check has not run yet (%s)" % hl]
+    last = hl.read_text(encoding="utf-8", errors="ignore").strip().splitlines()[-1:]
+    if last and " PROBLEM " in last[0]:
+        return "differs", ["last health check: " + last[0][:200]]
+    return "ok", []
+
+
+def a_health(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    install_bin(ctx, ["health_check.py"], dry, log)
+
+
+def s_skills(ctx: Ctx) -> R:
+    s = ctx.cfg["skills"]
+    if not s["enabled"]:
+        return "off", []
+    lp = ctx.p(s["local_path"])
+    res = []
+    if not (lp / "tools" / "sync_skills.py").exists():
+        res.append(("missing" if s.get("repo_url") else "manual",
+                    ["skills repo not at %s%s" % (lp, "" if s.get("repo_url") else " (set skills.repo_url: steps.md#shared-skills)")]))
+    if not ctx.p("~/.agents/skills").exists():
+        res.append(("missing", ["skills hub ~/.agents/skills (run tools/sync_skills.py)"]))
+    return worst(res or [("ok", [])])
+
+
+def a_skills(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    s = ctx.cfg["skills"]
+    lp = ctx.p(s["local_path"])
+    if not lp.exists() and s.get("repo_url"):
+        log.append("git clone %s %s" % (s["repo_url"], lp))
+        if not dry:
+            lp.parent.mkdir(parents=True, exist_ok=True)
+            run(["git", "clone", "-q", s["repo_url"], str(lp)], timeout=120)
+    tool = lp / "tools" / "sync_skills.py"
+    if tool.exists():
+        log.append("python3 %s%s" % (tool, " --dry-run" if dry else ""))
+        code, out = run([sys.executable, str(tool)] + (["--dry-run"] if dry else []), lp, timeout=300)
+        log.extend("  " + l for l in out.splitlines()[-15:])
+
+
+def project_dirs(ctx: Ctx) -> List[Path]:
+    root = ctx.vault / ctx.cfg["projects_folder"]
+    if not root.exists():
+        return []
+    return sorted(d for d in root.iterdir() if d.is_dir() and re.match(r"^\d\d ", d.name))
+
+
+def s_projects(ctx: Ctx) -> R:
+    dirs = project_dirs(ctx)
+    if not dirs:
+        return "missing", ["no numbered project folder yet"]
+    res = []
+    for d in dirs:
+        for src in templates("project"):
+            st, det = file_status(src, d / src.name, ctx)
+            if st != "ok":
+                res.append((st, ["%s/%s" % (d.name, x) if "/" not in x else x for x in det]))
+    return worst(res or [("ok", [])])
+
+
+def a_projects(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    dirs = project_dirs(ctx) or [ctx.vault / ctx.cfg["projects_folder"] / ctx.cfg["first_project"]]
+    for d in dirs:
+        sync_files(ctx, [(s, d / s.name) for s in templates("project")], dry, fix, replace, log)
+
+
+def trash_due(ctx: Ctx) -> List[Tuple[str, str]]:
+    root = ctx.vault / ctx.cfg["trash_folder"]
+    out = []
+    if not root.exists():
+        return out
+    today = dt.date.today()
+    for d in sorted(root.iterdir()):
+        if not d.is_dir():
+            continue
+        purge = None
+        rd = d / "README.txt"
+        if rd.exists():
+            m = re.search(r"(\d{4}-\d{2}-\d{2})", rd.read_text(encoding="utf-8", errors="ignore").split("urge", 1)[-1])
+            purge = m.group(1) if m else None
+        if purge is None:
+            try:
+                purge = (dt.date.fromisoformat(d.name[:10]) + dt.timedelta(days=PURGE_DAYS)).isoformat()
+            except ValueError:
+                continue
+        if dt.date.fromisoformat(purge) <= today:
+            out.append((d.name, purge))
+    return out
+
+
+def s_trash(ctx: Ctx) -> R:
+    if not (ctx.vault / ctx.cfg["trash_folder"]).exists():
+        return "missing", [ctx.cfg["trash_folder"]]
+    due = trash_due(ctx)
+    return ("ok", ["%d trash folder(s) past purge date: ask the owner (brain_setup.py trash)" % len(due)] if due else [])
+
+
+def a_trash(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    d = ctx.vault / ctx.cfg["trash_folder"]
+    if not d.exists():
+        log.append("create %s/" % d)
+        if not dry:
+            d.mkdir(parents=True)
+
+
+class Step:
+    def __init__(self, sid: str, title: str, check, apply=None, needs: Tuple[str, ...] = ()):
+        self.id, self.title, self.check, self.apply, self.needs = sid, title, check, apply, needs
+
+
+STEPS = [
+    Step("software", "Obsidian, git, Python, GitHub CLI, Drive, your LLM tools", s_software),
+    Step("config", "Your names and choices (.second-brain/config.json)", s_config),
+    Step("folders", "Vault folders, one '00 Start here.md' per level", s_files(is_skeleton), a_files(is_skeleton), ("config",)),
+    Step("rules", "Shared rules, consent, operating model, model map, LLM adapters", s_files(is_rules), a_files(is_rules), ("config",)),
+    Step("knowledge", "Templates, logs, playbooks, Bridge files", s_files(is_knowledge), a_files(is_knowledge), ("config",)),
+    Step("trash", "Dated trash folder and purge check", s_trash, a_trash, ("config",)),
+    Step("llm-wiring", "Each LLM tool loads the vault rules", s_wiring, a_wiring, ("config",)),
+    Step("git-local", "Vault is a git repo with secret scan", s_git_local, a_git_local, ("config",)),
+    Step("github", "Private GitHub copy + gitleaks", s_github, a_github, ("git-local",)),
+    Step("sync-job", "Vault <-> GitHub sync job", s_sync, a_sync, ("git-local",)),
+    Step("backup-job", "Hourly Google Drive backup + restore playbook", s_backup, a_backup, ("config",)),
+    Step("health-check", "Health check writes Inbox alerts", s_health, a_health, ("config",)),
+    Step("shared-skills", "One copy of every skill for every LLM", s_skills, a_skills),
+    Step("projects", "Projects with State block and 91 Findings", s_projects, a_projects, ("config",)),
+]
+BY_ID = {s.id: s for s in STEPS}
+# 'apply' with no step names only touches the vault and the tools' rules files. Steps that create
+# repos, schedule jobs or clone code must be named one by one, after the user said yes.
+SAFE_DEFAULT = ["folders", "rules", "knowledge", "trash", "projects", "git-local", "llm-wiring"]
+
+
+def check_all(ctx: Ctx) -> List[Dict]:
+    out, status = [], {}
+    for s in STEPS:
+        blocked = [n for n in s.needs if status.get(n) in ("missing", "blocked")]
+        if blocked:
+            st, det = "blocked", ["needs " + ", ".join(blocked)]
+        else:
+            try:
+                st, det = s.check(ctx)
+            except Exception as e:  # a check must never crash the report
+                st, det = "manual", ["check failed: %s" % e]
+        status[s.id] = st
+        out.append({"id": s.id, "title": s.title, "status": st, "details": det, "can_apply": bool(s.apply)})
+    return out
+
+
+ICON = {"ok": "OK     ", "missing": "MISSING", "differs": "DIFFERS", "manual": "MANUAL ", "off": "OFF    ", "blocked": "BLOCKED"}
+
+# ---------------------------------------------------------------- CLI
+
+
+def guide_text(sid: str, explain: bool, ctx: Ctx) -> str:
+    """The step's section of references/steps.md; with explanations off, the '### Why' parts are dropped."""
+    text = (SKILL / "references" / "steps.md").read_text(encoding="utf-8")
+    m = re.search(r"^## %s\b.*?(?=^## |\Z)" % re.escape(sid), text, re.S | re.M)
+    if not m:
+        return ""
+    sec = m.group(0)
+    if not explain:
+        sec = re.sub(r"^### Why.*?(?=^### |\Z)", "", sec, flags=re.S | re.M)
+    return ctx.render(sec).rstrip() + "\n"
+
+
+
+def parse_set(items: List[str], cfg: Dict) -> Dict:
+    for it in items:
+        k, _, v = it.partition("=")
+        val: object = v
+        if v.lower() in ("true", "false"):
+            val = v.lower() == "true"
+        elif v.isdigit():
+            val = int(v)
+        elif k == "llms":
+            val = [x.strip() for x in v.split(",") if x.strip()]
+        node = cfg
+        parts = k.split(".")
+        for p in parts[:-1]:
+            node = node.setdefault(p, {})
+        node[parts[-1]] = val
+    return cfg
+
+
+def main(argv: Optional[List[str]] = None, home: Optional[Path] = None, osn: Optional[str] = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("command", choices=["init", "check", "apply", "guide", "explain", "trash"])
+    ap.add_argument("steps", nargs="*", help="apply/guide: step ids; explain: on | off")
+    ap.add_argument("--vault")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="init: e.g. github.user=alex")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--fix", action="store_true", help="apply: also add missing lines/sections (proposal files for notes)")
+    ap.add_argument("--replace", action="store_true", help="apply: replace differing notes (old copy to trash)")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    home = home or Path.home()
+    vault = find_vault(a.vault, home)
+    cfg, has_cfg = load_cfg(vault)
+    ctx = Ctx(vault, home, cfg, osn or os_name())
+
+    if a.command == "init":
+        f = vault / ".second-brain" / "config.json"
+        cur = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        new = parse_set(a.set, cur)
+        new.setdefault("vault_path", str(vault))
+        print(("would write " if a.dry_run else "wrote ") + str(f))
+        print(json.dumps(merge(DEFAULTS, new), indent=2))
+        if not a.dry_run:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(new, indent=2) + "\n", encoding="utf-8")
+            ptr = home / ".second-brain" / "vault-path"
+            ptr.parent.mkdir(parents=True, exist_ok=True)
+            ptr.write_text(str(vault) + "\n", encoding="utf-8")
+        return 0
+
+    if a.command == "explain":
+        if not a.steps or a.steps[0] not in ("on", "off"):
+            print("Explanations are %s. Change with: explain on | explain off" % ("on" if cfg.get("explain", True) else "off"))
+            return 0
+        f = vault / ".second-brain" / "config.json"
+        cur = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        cur["explain"] = a.steps[0] == "on"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(cur, indent=2) + "\n", encoding="utf-8")
+        print("Explanations %s." % a.steps[0])
+        return 0
+
+    if a.command == "guide":
+        ids = a.steps or [r["id"] for r in check_all(ctx) if r["status"] in ("missing", "differs", "manual", "blocked")][:1]
+        for i in ids:
+            print(guide_text(i, bool(cfg.get("explain", True)), ctx) or "No guide for '%s'." % i)
+        return 0
+
+    if a.command == "trash":
+        due = trash_due(ctx)
+        for name, purge in due:
+            print("due   %s/%s  (purge date %s)" % (cfg["trash_folder"], name, purge))
+        print("%d folder(s) due. Nothing was purged: ask the owner, then move them out by hand." % len(due))
+        return 0
+
+    if a.command == "apply":
+        if not has_cfg and not a.dry_run:
+            print("No config yet: run 'init' first (see SKILL.md step 2).")
+            return 3
+        ids = a.steps or [s for s in SAFE_DEFAULT]
+        bad = [i for i in ids if i not in BY_ID or not BY_ID[i].apply]
+        if bad:
+            print("cannot apply: " + ", ".join(bad))
+            return 2
+        states = {r["id"]: r["status"] for r in check_all(ctx)}
+        for i in ids:
+            if states.get(i) == "off":
+                print("[%s] off in your config: nothing done (turn it on with init --set ...)" % i)
+                continue
+            log: List[str] = []
+            BY_ID[i].apply(ctx, a.dry_run, a.fix, a.replace, log)
+            print("[%s] %s" % (i, "nothing to do" if not log else ""))
+            for l in log:
+                print("  " + ("would " if a.dry_run else "") + l)
+        return 0
+
+    res = check_all(ctx)
+    if a.json:
+        print(json.dumps({"vault": str(vault), "config": has_cfg, "steps": res}, indent=2))
+        return 0
+    print("Second brain check · vault: %s · os: %s · explanations: %s%s" % (
+        vault, ctx.os, "on" if cfg.get("explain", True) else "off", "" if has_cfg else " · NO CONFIG YET"))
+    for r in res:
+        print("%s %-14s %s" % (ICON[r["status"]], r["id"], r["title"]))
+        for d in r["details"][:8]:
+            print("        - " + d)
+    todo = [r["id"] for r in res if r["status"] in ("missing", "differs", "blocked")]
+    print("\nAll done." if not todo else "\nTo do: " + ", ".join(todo) + "\nNext: brain_setup.py guide " + todo[0])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
