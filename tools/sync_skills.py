@@ -19,6 +19,9 @@ Usage:
   python3 tools/sync_skills.py --adopt       # also replace duplicate real folders
   python3 tools/sync_skills.py --no-fetch    # skip git (offline)
 
+Lines starting with "local" list skills installed in a tool that are not
+shared yet: the start rule (SHARING.md) reviews them.
+
 Python 3.9 compatible, standard library only.
 """
 from __future__ import annotations
@@ -163,6 +166,19 @@ def prune(folder: Path, keep: Dict[str, Path], managed_roots: List[Path], dry: b
                 child.unlink()
 
 
+def local_only(folder: Path, keep: Dict[str, Path]) -> List[str]:
+    """Skills installed in a tool folder that are not shared yet (start-rule review list)."""
+    out = []  # type: List[str]
+    if not folder.is_dir():
+        return out
+    for child in sorted(folder.iterdir()):
+        if child.name in keep or child.name.startswith("."):
+            continue
+        if (child / "SKILL.md").is_file():
+            out.append("local   {} (not shared yet: review, then share or trash)".format(child))
+    return out
+
+
 def write_trash_readme(trash: Path) -> None:
     if trash.exists() and not (trash / "README.txt").exists():
         purge = datetime.date.today() + datetime.timedelta(days=21)
@@ -190,6 +206,7 @@ def run(argv: Optional[List[str]] = None, home: Optional[Path] = None,
     for name, real in sorted(skills.items()):
         link(hub / name, real, args.adopt, trash, args.dry_run, log)
     prune(hub, skills, [REPO, vendor], args.dry_run, log)
+    log.extend(local_only(hub, skills))
 
     for t in cfg.get("targets", []):
         tdir = expand(t["dir"], home)
@@ -199,6 +216,7 @@ def run(argv: Optional[List[str]] = None, home: Optional[Path] = None,
         for name in sorted(skills):
             link(tdir / name, hub / name, args.adopt, trash, args.dry_run, log)
         prune(tdir, skills, [hub], args.dry_run, log)
+        log.extend(local_only(tdir, skills))
 
     if not args.dry_run:
         write_trash_readme(trash)
@@ -210,7 +228,7 @@ def main() -> int:
     for line in log:
         print(line)
     print("{} shared skills. {} changes{}.".format(
-        n, sum(1 for l in log if not l.startswith(("absent", "WARN", "SKIP"))),
+        n, sum(1 for l in log if not l.startswith(("absent", "WARN", "SKIP", "local"))),
         " (dry run)" if "--dry-run" in sys.argv else ""))
     return 0
 

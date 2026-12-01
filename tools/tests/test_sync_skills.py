@@ -61,7 +61,7 @@ class SyncTest(unittest.TestCase):
     def test_idempotent(self):
         self.sync()
         _, log = self.sync()
-        self.assertEqual([l for l in log if not l.startswith("absent")], [])
+        self.assertEqual([l for l in log if not l.startswith(("absent", "local"))], [])
 
     def test_dry_run_changes_nothing(self):
         self.sync("--dry-run")
@@ -86,6 +86,11 @@ class SyncTest(unittest.TestCase):
         self.sync()
         self.assertFalse((self.home / ".claude" / "skills" / "task-observer").is_symlink())
         self.assertTrue(other.is_symlink())
+
+    def test_reports_local_only_skills(self):
+        make_skill(self.home / ".claude" / "skills", "codex-web-helper")
+        _, log = self.sync()
+        self.assertTrue(any(l.startswith("local") and "codex-web-helper" in l for l in log))
 
     def test_duplicate_names_fail(self):
         make_skill(self.home / ".agents" / "vendor" / "rebelytics__obs" / "skills", "brainstorming")

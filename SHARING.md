@@ -40,3 +40,25 @@ Rules the script keeps: it never deletes a real folder (only `--adopt` moves one
 - **Plugin extras** (hooks, slash commands, agents) only exist when a tool installs the plugin. A shared skill folder gives every tool the skill itself, not the plugin's hooks. Superpowers and Impeccable both work as plain skills.
 - **Explicit-only skills** need a per-tool switch (Claude front matter, Codex `agents/openai.yaml`). We do not edit third-party files, so shared third-party skills are auto-invoked everywhere.
 - **Gemini app, ChatGPT app, Grok:** no skills; use the vault adapter paste line.
+
+## Start rule (every LLM, every new tool)
+
+At the first session of a day (or when the owner installs a new LLM tool):
+
+1. `git -C ~/Projects/javali-skills pull` then `python3 ~/Projects/javali-skills/tools/sync_skills.py`. Your tool now has every shared skill.
+2. Read the `local` lines it prints: skills installed only in some tool. For each one, review it (below) and either share it or trash it.
+3. Adding a new tool: add its skills folder to `targets` in `shared-skills.json` (or read the hub directly), run the script, record it in the vault `_Adapter template`.
+
+## Share a skill you found or made
+
+During any project, in any tool. Example: Codex finds a good web skill while building a site; once shared, Claude and Antigravity have it on the next sync.
+
+1. **Is it useful?** Used, or clearly needed, in real work; not a duplicate of a shared skill. If not, move it to `~/.agents/trash/<date>/` (never delete) and stop.
+2. **Third-party** (has an upstream repo): run `skill-security-audit` on it, then add a `sources` entry pinned to the full commit SHA. Do not copy its files here.
+3. **Ours or no upstream:** copy the whole folder to `skills/<name>/`, including files for other tools (`agents/openai.yaml`, Gemini or Antigravity extras, `scripts/`, `references/`). Strip personal data first: **this repo is public**. Anything private (client work, personal paths, the private factory skills) stays out and goes to the owner as a question.
+4. Add a CATALOG row, run `python3 tools/sync_skills.py --adopt` (the local copy becomes a link), open a PR.
+5. Write a first line in the vault [Skills learnings](#learnings).
+
+## Learnings
+
+What each skill is good for, where it fails, what to avoid and when to use it lives in the **private vault**, `Javali's Brain/04 Knowledge/Skills learnings.md`, not in this public repo. Every LLM adds a line after a task where a skill helped or failed. The weekly audit reads it and proposes Keep, Tweak or Retire for each skill.
