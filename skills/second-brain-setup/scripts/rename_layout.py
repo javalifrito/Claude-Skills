@@ -98,6 +98,19 @@ def rewrite(files, pat, table, apply: bool) -> Dict[Path, int]:
     return changed
 
 
+LINK = re.compile(r"\]\(([^)\s]+?\.md)(?:#[^)]*)?\)")
+
+
+def broken_links(f: Path) -> List[str]:
+    """Relative Markdown links in f that point at no file (a file moved to another depth keeps old ../ paths)."""
+    from urllib.parse import unquote
+    try:
+        s = f.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        return []
+    return [t for t in LINK.findall(s) if "://" not in t and not (f.parent / unquote(t)).exists()]
+
+
 def is_git(vault: Path) -> bool:
     return (vault / ".git").exists()
 
@@ -168,6 +181,12 @@ def main(argv=None) -> int:
             total += n
     print("%s%d move(s), %d reference(s) rewritten" % (verb, len(renames), total))
     if a.apply:
+        for old, new in renames:
+            moved = vault / new
+            for f in ([moved] if moved.is_file() else sorted(moved.rglob("*.md")) if moved.is_dir() else []):
+                if f.suffix == ".md" and a.trash not in f.relative_to(vault).parts:
+                    for t in broken_links(f):
+                        print("WARN broken link in %s: %s (fix its ../ depth by hand)" % (f.relative_to(vault), t))
         left = []
         for root in roots:
             left += [(f, n) for f, n in rewrite(text_files(root, excl + [vault / a.trash]),
