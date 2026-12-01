@@ -53,23 +53,24 @@ On Windows use `py` instead of `python3`. After step 2 the vault path is remembe
 | 1 | `software`: Obsidian, git, Python, GitHub CLI, Google Drive, the user's LLM tools | No: guide the install (`references/software.md`) |
 | 2 | `config`: names and choices | `init` |
 | 3 | `organization`: explain each organization rule; the user accepts them or types their own scheme, which then drives everything after | `init` + yes |
-| 4 | `folders`: vault skeleton, one `00 Start here.md` per folder | yes |
-| 5 | `rules`: Shared rules, Autonomy and consent, Operating model, Model map, one rules file per LLM family | yes |
-| 6 | `knowledge`: Templates, logs, playbooks (restore, trash, shared skills) | yes |
-| 7 | `handoffs`: how LLMs hand work to each other (handoff page, Requests, Change log, Findings). A swappable module | yes |
-| 8 | `trash`: dated trash and purge check | yes |
-| 9 | `llm-wiring`: each LLM tool loads the vault rules; paste lines for chat apps | yes (asks first) |
-| 10 | `git-local`: vault becomes a git repo with a secret scan before every commit | yes |
-| 11 | `github`: private GitHub repo + secret scan on GitHub | partly: the user creates the repo |
-| 12 | `sync-job`: vault and GitHub kept in step every 5 minutes | yes (asks first) |
-| 13 | `backup-job`: hourly Google Drive backup, 30 days of versions | yes (asks first) |
-| 14 | `health-check`: problems show up as a note in the Inbox | with step 13 |
-| 15 | `shared-skills`: one copy of every skill for every LLM tool | yes (asks first) |
-| 16 | `cli-hub`: optional, macOS only: the CLI Hub app, one window to launch and update every AI CLI (off by default; asks first; the Swift build is never run without a yes) | clone only; prints the build commands |
-| 17 | `tracker`: optional all-projects tracker: a `Tracker checklist.json` per project and one page showing every project's progress (off by default) | yes (only if the user opts in) |
-| 18 | `learning`: optional Learning on the Go tutor (off by default; asks first) | yes (only if the user opts in) |
-| 19 | `projects`: first project folder with State block and Findings | yes |
-| 20 | `admin-project`: one "Brain & System Admin" project in the user's main LLM (Second Brain admin + Skills install/sync threads, weekly audit as a scheduled run) | writes the note; the user creates the project |
+| 4 | `delegations`: ask once which actions you may do on the user's behalf (checklist or decision card, risk per item); saved per project | `init` + yes, then writes the block |
+| 5 | `folders`: vault skeleton, one `00 Start here.md` per folder | yes |
+| 6 | `rules`: Shared rules, Autonomy and consent, Operating model, Model map, one rules file per LLM family | yes |
+| 7 | `knowledge`: Templates, logs, playbooks (restore, trash, shared skills) | yes |
+| 8 | `handoffs`: how LLMs hand work to each other (handoff page, Requests, Change log, Findings). A swappable module | yes |
+| 9 | `trash`: dated trash and purge check | yes |
+| 10 | `llm-wiring`: each LLM tool loads the vault rules; paste lines for chat apps | yes (asks first) |
+| 11 | `git-local`: vault becomes a git repo with a secret scan before every commit | yes |
+| 12 | `github`: private GitHub repo + secret scan on GitHub | partly: the user creates the repo |
+| 13 | `sync-job`: vault and GitHub kept in step every 5 minutes | yes (asks first) |
+| 14 | `backup-job`: hourly Google Drive backup, 30 days of versions | yes (asks first) |
+| 15 | `health-check`: problems show up as a note in the Inbox | with step 14 |
+| 16 | `shared-skills`: one copy of every skill for every LLM tool | yes (asks first) |
+| 17 | `cli-hub`: optional, macOS only: the CLI Hub app, one window to launch and update every AI CLI (off by default; asks first; the Swift build is never run without a yes) | clone only; prints the build commands |
+| 18 | `tracker`: optional all-projects tracker: a `Tracker checklist.json` per project and one page showing every project's progress (off by default) | yes (only if the user opts in) |
+| 19 | `learning`: optional Learning on the Go tutor (off by default; asks first) | yes (only if the user opts in) |
+| 20 | `projects`: first project folder with State block and Findings | yes |
+| 21 | `admin-project`: one "Brain & System Admin" project in the user's main LLM (Second Brain admin + Skills install/sync threads, weekly audit as a scheduled run) | writes the note; the user creates the project |
 
 3. Finish with `check`. Everything should read OK, OFF, or MANUAL with a reason the user accepted. Show the final table, then point to `99 Owner only/01 Personalization lines.md` for the chat apps.
 

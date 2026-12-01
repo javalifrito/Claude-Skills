@@ -67,6 +67,23 @@ A vault stays easy to use only if everything is named and placed the same way, b
 ```
 Later changes: run `init` again and `apply organization --replace` (the old note goes to trash). If the new scheme renames existing notes, write a rename map and use `scripts/rename_layout.py` (dry run first).
 
+## delegations
+### Why
+Agents work faster when they know in advance what they may do for you, and safer when anything you did not tick stays "ask first". This step asks once, at the start of a project, which actions your main LLM and its agents may do on your behalf, and saves the answer in the project so every LLM follows it.
+### Do
+1. Tailor the menu: keep the items this project will likely need, add what you foresee, drop what it will never need. Menu with the current recommendation pre-ticked:
+{{delegation_menu}}
+2. Show it as one checklist. If your platform has a multi-select or decision card, use that. Otherwise show `[ ]` boxes the user edits, or numbered options to reply with. Pre-tick your recommendation, keep one line of risk per item, and ask once. For spending and sending, also ask the cap or the recipients.
+3. Save the answer (ids from the menu; any extra wishes as free text; this also records today's date as the answer date):
+```
+{{setup}} init --set delegations.default=merge-own-prs,create-repos --set delegations.other="<free text>"
+```
+4. Write the block into the first project's `00 Start here.md` (only if the file has none; an existing file is never overwritten, `--fix` writes a proposal to the Inbox):
+```
+{{setup}} apply delegations
+```
+New projects made by the `projects` step carry the same block. Later changes come only from the user; run `init` again.
+
 ## folders
 ### Why
 One fixed layout means every LLM finds things in the same place. Names follow the organization rules you chose in the previous step, and each folder has a `00 Start here.md` that says what belongs there, so an LLM never guesses.

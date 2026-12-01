@@ -64,7 +64,23 @@ DEFAULTS: Dict = {
     # (the user's own scheme, written in 10 Organization rules.md). numbering=false = classic unnumbered names.
     "organization": {"choice": "", "numbering": True, "custom": ""},
     "admin_project": {"name": "Brain & System Admin", "main_llm": ""},
+    # What agents may do on the owner's behalf (ids in DELEGATIONS). "asked" = date the owner answered ("" = not asked yet).
+    "delegations": {"default": ["merge-own-prs"], "other": "", "asked": ""},
 }
+
+DELEGATIONS = [  # (id, checklist label, one-line risk)
+    ("merge-own-prs", "Merge my own PRs when checks pass", "low: reversible by a revert; checks must be green"),
+    ("create-repos", "Create repositories (private)", "low: private and deletable; a public repo is a separate ask"),
+    ("rename-repos", "Rename repositories", "medium: links, clones and CI paths break until updated"),
+    ("rename-files", "Rename or move files and folders", "medium: references can break; use the rename tool and git"),
+    ("issues-releases", "Issues, labels, milestones, release tags", "low: visible to collaborators, easy to undo"),
+    ("publish-releases", "Publish releases or zips", "high: public exposure, hard to take back"),
+    ("install-skills", "Install/update skills after skill-reviewer audit", "medium: new code runs on your machine; the audit comes first"),
+    ("schedule-jobs", "Schedule jobs", "medium: runs unattended and can cost money or spam"),
+    ("spend-cap", "Spend up to a stated cap", "high: real money; set the amount, service and period"),
+    ("send-outside", "Send outside the project", "high: messages and posts cannot be unsent; name to whom"),
+]
+DELEGATION_IDS = [d[0] for d in DELEGATIONS]
 
 LLM_WIRING = {  # tool -> (always-on rules file, folder that proves the tool is installed)
     "claude-code": ("~/.claude/CLAUDE.md", "~/.claude"),
@@ -139,8 +155,24 @@ class Ctx:
                            "custom": "Custom (the owner's own scheme, below)"}.get(c["organization"]["choice"], "Not chosen yet"),
             "org_custom": c["organization"].get("custom") or "(none: the default rules below apply)",
             "admin_name": c["admin_project"]["name"],
+            "delegations": self.delegations_block(), "delegation_menu": self.delegation_menu(),
             "setup": '"%s" "%s" --vault "%s"' % (sys.executable or "python3", SKILL / "scripts" / "brain_setup.py", self.vault),
         }
+
+    def delegations_block(self) -> str:
+        d = self.cfg["delegations"]
+        on = set(d.get("default") or [])
+        asked = d.get("asked") or "not asked yet"
+        llm = self.cfg["admin_project"].get("main_llm") or "an LLM"
+        lines = ["## Delegations (what agents may do on my behalf)",
+                 "Asked: %s by %s. Unticked items stay \"ask first\"; rule: 02 Autonomy and consent, section 1b." % (asked, llm)]
+        lines += ["- [%s] %s" % ("x" if i in on else " ", label) for i, label, _ in DELEGATIONS]
+        lines.append("- Other: %s" % (d.get("other") or "none"))
+        return "\n".join(lines)
+
+    def delegation_menu(self) -> str:
+        on = set(self.cfg["delegations"].get("default") or [])
+        return "\n".join("- [%s] `%s` %s (%s)" % ("x" if i in on else " ", i, label, risk) for i, label, risk in DELEGATIONS)
 
     @property
     def numbered(self) -> bool:
@@ -417,6 +449,40 @@ def a_organization(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]
         log.append("organization: not chosen yet, nothing written (guide organization)")
         return
     a_files(is_org)(ctx, dry, fix, replace, log)
+
+
+def first_project_start(ctx: Ctx) -> Path:
+    return ctx.vault / ctx.cfg["projects_folder"] / ctx.cfg["first_project"] / "00 Start here.md"
+
+
+def s_delegations(ctx: Ctx) -> R:
+    d = ctx.cfg["delegations"]
+    bad = [i for i in (d.get("default") or []) if i not in DELEGATION_IDS]
+    if bad:
+        return "manual", ["unknown delegation id(s): %s (allowed: %s)" % (", ".join(bad), ", ".join(DELEGATION_IDS))]
+    if not d.get("asked"):
+        return "manual", ["not asked yet: ask the user which actions you may do on their behalf (guide delegations), "
+                          "then init --set delegations.default=<ids>"]
+    f = first_project_start(ctx)
+    if f.exists() and "delegations" not in [norm(h) for h in headings(f.read_text(encoding="utf-8", errors="ignore"))]:
+        return "differs", ["%s has no '## Delegations' block (apply delegations --fix writes a proposal)" % f.relative_to(ctx.vault)]
+    return "ok", []
+
+
+def a_delegations(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    d = ctx.cfg["delegations"]
+    if not d.get("asked"):
+        log.append("NOTE delegations: not asked yet, nothing written (guide delegations)")
+        return
+    f = first_project_start(ctx)
+    if not f.exists():
+        write_new(f, ctx.render((SKILL / "assets" / "project" / "00 Start here.md").read_text(encoding="utf-8")), dry, log)
+        return
+    if "delegations" in [norm(h) for h in headings(f.read_text(encoding="utf-8", errors="ignore"))]:
+        return
+    log.append("keep %s: no Delegations block, never overwritten" % f.name)
+    if fix:
+        propose(ctx, f, f.read_text(encoding="utf-8", errors="ignore").rstrip() + "\n\n" + ctx.delegations_block() + "\n", dry, log)
 
 
 def s_admin(ctx: Ctx) -> R:
@@ -1094,6 +1160,7 @@ STEPS = [
     Step("software", "Obsidian, git, Python, GitHub CLI, Drive, your LLM tools", s_software),
     Step("config", "Your names and choices (.second-brain/config.json)", s_config),
     Step("organization", "How the vault is organized: accept the default rules or write your own", s_organization, a_organization, ("config",)),
+    Step("delegations", "What agents may do on your behalf (merge, create repos, rename...): asked once, saved per project", s_delegations, a_delegations, ("config",)),
     Step("folders", "Vault folders, one '00 Start here.md' per level", s_files(is_skeleton), a_files(is_skeleton), ("config",)),
     Step("rules", "Shared rules, consent, operating model, model map, LLM adapters", s_files(is_rules), a_files(is_rules), ("config",)),
     Step("knowledge", "Templates, logs, lessons, playbooks", s_files(is_knowledge), a_files(is_knowledge), ("config",)),
@@ -1115,7 +1182,7 @@ STEPS = [
 BY_ID = {s.id: s for s in STEPS}
 # 'apply' with no step names only touches the vault and the tools' rules files. Steps that create
 # repos, schedule jobs or clone code must be named one by one, after the user said yes.
-SAFE_DEFAULT = ["organization", "folders", "rules", "knowledge", "handoffs", "trash", "projects", "admin-project", "git-local", "llm-wiring"]
+SAFE_DEFAULT = ["organization", "delegations", "folders", "rules", "knowledge", "handoffs", "trash", "projects", "admin-project", "git-local", "llm-wiring"]
 
 
 def check_all(ctx: Ctx) -> List[Dict]:
@@ -1160,7 +1227,7 @@ def parse_set(items: List[str], cfg: Dict) -> Dict:
             val = v.lower() == "true"
         elif v.isdigit():
             val = int(v)
-        elif k == "llms":
+        elif k in ("llms", "delegations.default"):
             val = [x.strip() for x in v.split(",") if x.strip()]
         node = cfg
         parts = k.split(".")
@@ -1190,6 +1257,9 @@ def main(argv: Optional[List[str]] = None, home: Optional[Path] = None, osn: Opt
         f = vault / ".second-brain" / "config.json"
         cur = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
         new = parse_set(a.set, cur)
+        if any(x.startswith(("delegations.default=", "delegations.other=")) for x in a.set) and not any(
+                x.startswith("delegations.asked=") for x in a.set):
+            new.setdefault("delegations", {})["asked"] = dt.date.today().isoformat()
         new.setdefault("vault_path", str(vault))
         print(("would write " if a.dry_run else "wrote ") + str(f))
         print(json.dumps(merge(DEFAULTS, new), indent=2))

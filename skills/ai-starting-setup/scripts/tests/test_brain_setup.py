@@ -79,7 +79,7 @@ class FreshSetup(Base):
         for sid in ["config", "organization", "folders", "rules", "knowledge", "handoffs", "trash", "git-local", "projects"]:
             self.assertEqual(st[sid]["status"], "ok", (sid, st[sid]))
         rc, out = call("apply", *self.v, home=self.home)
-        self.assertEqual(out.count("nothing to do"), len(bs.SAFE_DEFAULT), out)
+        self.assertEqual(out.count("nothing to do"), len(bs.SAFE_DEFAULT) - 1, out)  # delegations only notes "not asked yet"
 
     def test_jobs_need_naming_and_off_is_respected(self):
         self.init("--set", "backup.enabled=false")
@@ -279,6 +279,60 @@ OLD = {"rules": "01 LLM Rules/" + _S, "claude": "01 LLM Rules/" + "CLAUDE/Claude
        "link": "Playbooks/" + "Restore%20from%20backup.md", "log": "Change" + " log.md"}
 NEW = {"rules": "01 LLM Rules/01 " + _S, "claude": "01 LLM Rules/07 Claude" + " rules.md",
        "link": "06%20Playbooks/01%20Restore%20from%20backup.md", "log": "03 Change" + " log.md"}
+
+
+class Delegations(Base):
+    def test_manual_by_default_then_init_sets_ok(self):
+        self.init()
+        self.assertEqual(self.status()["delegations"]["status"], "manual")
+        call("init", *self.v, "--set", "delegations.default=merge-own-prs,create-repos", home=self.home)
+        st = self.status()["delegations"]
+        self.assertEqual(st["status"], "ok")
+        cfg = json.loads((self.vault / ".second-brain/config.json").read_text())
+        self.assertEqual(cfg["delegations"]["default"], ["merge-own-prs", "create-repos"])
+        self.assertTrue(cfg["delegations"]["asked"])
+
+    def test_unknown_id_is_manual(self):
+        self.init("--set", "delegations.default=nuke-everything")
+        self.assertEqual(self.status()["delegations"]["status"], "manual")
+
+    def test_apply_writes_block_once_and_never_overwrites(self):
+        self.init("--set", "delegations.default=merge-own-prs,rename-repos")
+        rc, out = call("apply", "delegations", *self.v, home=self.home)
+        f = self.vault / "Projects/01 Second Brain/00 Start here.md"
+        text = f.read_text()
+        self.assertIn("## Delegations", text)
+        self.assertIn("- [x] Merge my own PRs", text)
+        self.assertIn("- [x] Rename repositories", text)
+        self.assertIn("- [ ] Create repositories", text)
+        f.write_text(text + "\nmy edit\n")
+        call("apply", "delegations", "--fix", "--replace", *self.v, home=self.home)
+        self.assertEqual(f.read_text(), text + "\nmy edit\n")
+        self.assertEqual(f.read_text().count("## Delegations"), 1)
+
+    def test_existing_start_without_block_differs_with_proposal(self):
+        self.init("--set", "delegations.default=merge-own-prs")
+        f = self.vault / "Projects/01 Second Brain/00 Start here.md"
+        f.parent.mkdir(parents=True)
+        f.write_text("# Mine\n")
+        self.assertEqual(self.status()["delegations"]["status"], "differs")
+        call("apply", "delegations", "--fix", *self.v, home=self.home)
+        self.assertEqual(f.read_text(), "# Mine\n")
+        props = list((self.vault / "Alex's Brain/05 Inbox/setup proposals").rglob("00 Start here.md"))
+        self.assertEqual(len(props), 1)
+        self.assertIn("## Delegations", props[0].read_text())
+
+    def test_guide_lists_every_menu_id(self):
+        self.init()
+        rc, out = call("guide", "delegations", *self.v, home=self.home)
+        for i in bs.DELEGATION_IDS:
+            self.assertIn("`%s`" % i, out)
+        self.assertIn("[x] `merge-own-prs`", out)
+
+    def test_new_project_template_has_block(self):
+        self.init()
+        call("apply", "projects", *self.v, home=self.home)
+        self.assertIn("## Delegations", (self.vault / "Projects/01 Second Brain/00 Start here.md").read_text())
 
 
 class Learning(Base):

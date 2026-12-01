@@ -10,6 +10,24 @@ Top of every project's `00 Start here.md`:
 - Updated: <YYYY-MM-DD> by <LLM or owner>
 ```
 
+## Delegations block
+In each project's `00 Start here.md`:
+```
+## Delegations (what agents may do on my behalf)
+Asked: <YYYY-MM-DD> by <LLM>. Unticked items stay "ask first"; rule: 02 Autonomy and consent, section 1b.
+- [x] Merge my own PRs when checks pass
+- [ ] Create repositories (private)
+- [ ] Rename repositories
+- [ ] Rename or move files and folders
+- [ ] Issues, labels, milestones, release tags
+- [ ] Publish releases or zips
+- [ ] Install/update skills after skill-reviewer audit
+- [ ] Schedule jobs
+- [ ] Spend up to a stated cap
+- [ ] Send outside the project
+- Other: <the owner's words>
+```
+
 ## Brief
 ```
 Goal: <one line>

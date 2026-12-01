@@ -37,5 +37,8 @@ Nested keys use dots (`github.user=alex`). Lists use commas (`llms=claude-code,c
 | `organization.choice` | empty | `default` = the default organization rules; `custom` = your own scheme. Set in the `organization` step |
 | `organization.custom` | empty | Your own scheme in plain words; written into `10 Organization rules.md` and followed by every LLM |
 | `organization.numbering` | `true` | `false` = classic unnumbered note names (`Shared rules.md` instead of `01 Shared rules.md`) |
+| `delegations.default` | `merge-own-prs` | What agents may do on your behalf: `merge-own-prs`, `create-repos`, `rename-repos`, `rename-files`, `issues-releases`, `publish-releases`, `install-skills`, `schedule-jobs`, `spend-cap`, `send-outside` (comma list). Setting it records `delegations.asked` (today) |
+| `delegations.other` | empty | Free text for anything else you allow |
+| `delegations.asked` | empty | Date you answered; empty = not asked yet (the `delegations` step shows MANUAL) |
 | `admin_project.name` | `Brain & System Admin` | Name of the admin project in your main LLM |
 | `admin_project.main_llm` | empty | The LLM where the admin project lives |
