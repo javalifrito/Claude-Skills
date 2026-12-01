@@ -35,7 +35,7 @@ On Windows use `py` instead of `python3`. After step 2 the vault path is remembe
 | `guide <step>` | The step's instructions (why + what to do). With no step: the first one still to do |
 | `init --set key=value ...` | Writes the user's names and choices (`references/config.md`) |
 | `apply` | Creates what is missing in the vault, the LLM rule pointers and a local git repo with the secret scan (nothing leaves the computer). Never touches existing files |
-| `apply <step> ...` | Same for named steps. Jobs, GitHub and skills steps run only when named |
+| `apply <step> ...` | Same for named steps. Jobs, GitHub, skills, cli-hub and tracker steps run only when named |
 | `apply <step> --fix` | Also adds missing lines (`.gitignore`, pointers) or writes suggested versions of notes to `05 Inbox/setup proposals/` |
 | `apply <step> --replace` | Replaces differing notes; the old copy goes to the dated trash first |
 | `apply ... --dry-run` | Shows what would happen, changes nothing |
@@ -64,9 +64,11 @@ On Windows use `py` instead of `python3`. After step 2 the vault path is remembe
 | 13 | `backup-job`: hourly Google Drive backup, 30 days of versions | yes (asks first) |
 | 14 | `health-check`: problems show up as a note in the Inbox | with step 13 |
 | 15 | `shared-skills`: one copy of every skill for every LLM tool | yes (asks first) |
-| 16 | `learning`: optional Learning on the Go tutor (off by default; asks first) | yes (only if the user opts in) |
-| 17 | `projects`: first project folder with State block and Findings | yes |
-| 18 | `admin-project`: one "Brain & System Admin" project in the user's main LLM (Second Brain admin + Skills install/sync threads, weekly audit as a scheduled run) | writes the note; the user creates the project |
+| 16 | `cli-hub`: optional, macOS only: the CLI Hub app, one window to launch and update every AI CLI (off by default; asks first; the Swift build is never run without a yes) | clone only; prints the build commands |
+| 17 | `tracker`: optional all-projects tracker: a `Tracker checklist.json` per project and one page showing every project's progress (off by default) | yes (only if the user opts in) |
+| 18 | `learning`: optional Learning on the Go tutor (off by default; asks first) | yes (only if the user opts in) |
+| 19 | `projects`: first project folder with State block and Findings | yes |
+| 20 | `admin-project`: one "Brain & System Admin" project in the user's main LLM (Second Brain admin + Skills install/sync threads, weekly audit as a scheduled run) | writes the note; the user creates the project |
 
 3. Finish with `check`. Everything should read OK, OFF, or MANUAL with a reason the user accepted. Show the final table, then point to `99 Owner only/01 Personalization lines.md` for the chat apps.
 

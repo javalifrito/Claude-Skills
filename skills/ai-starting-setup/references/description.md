@@ -33,8 +33,11 @@ You use several AI tools (Claude, ChatGPT/Codex, Gemini/Antigravity, others). Ea
 | 13 | backup-job | Hourly Google Drive backup, 30 days of versions, 3 daily zips | Scheduled job running `vault_backup.py`; `06 Bridge/05 Backup log.md` | Yes |
 | 14 | health-check | Problems appear as a note | `05 Inbox/HEALTH ALERT.md` when something fails; moves itself to trash when fixed | — |
 | 15 | shared-skills | One copy of every skill for every LLM tool | Clones your skills repo; links skills into each tool | Yes |
-| 16 | projects | Every project gets the same frame | `Projects/NN <name>/00 Start here.md` with a State block, `91 Findings.md` | — |
-| 17 | admin-project | One admin project in your main LLM | `99 Owner only/02 Admin project.md`: project instructions, starter prompts for **Second Brain admin** and **Skills install and sync**, and a **weekly audit** as a scheduled run, per tool (Claude, Codex, Antigravity, ChatGPT/Gemini) | Creating the project |
+| 16 | cli-hub | Optional, macOS only: the CLI Hub app, one window to launch, update and see sessions of every AI CLI, so none run from the home folder | Clones its repo to `cli_hub.local_path`; prints the build commands (the build is run only after your yes); never sudo | Yes before the build |
+| 17 | tracker | Optional: one page with the progress of every project | Clones the tracker repo; a `Tracker checklist.json` in each project folder that lacks one (never overwritten); `tracker-data.json` at `tracker.output` | Yes before cloning |
+| 18 | learning | Optional tutor: short cards for things you do not know yet | `07 Learning/` with `profile.json` | Opt in |
+| 19 | projects | Every project gets the same frame | `Projects/NN <name>/00 Start here.md` with a State block, `91 Findings.md` | — |
+| 20 | admin-project | One admin project in your main LLM | `99 Owner only/02 Admin project.md`: project instructions, starter prompts for **Second Brain admin** and **Skills install and sync**, and a **weekly audit** as a scheduled run, per tool (Claude, Codex, Antigravity, ChatGPT/Gemini) | Creating the project |
 
 ## 4. Organization rules (step 3) in detail
 - Default rules: numbers give a reading order (`NN Name`, lower = read first); `00 Start here.md` first in every folder; 01-89 content, next free number, never renumber; 90-99 background slots at the bottom (90 Bridge, 91 Findings, 95 Archive, 98 Trash, 99 not edited by LLMs); one trash for the vault with a purge date; code, tool file names, dated files and script alerts are never numbered; group at about 10 items; rules files follow the tool family; code lives outside the vault.
@@ -66,7 +69,7 @@ A HUD is a small always-visible panel or status line inside Claude Code. It is o
 |---|---|---|
 | ★ Explanations on/off | One switch for the Why parts of every step | The first thing beginners and experts disagree on |
 | ★ System health light | Green/amber/red from the last health check, sync time and backup result; tap opens the alert note | You see a broken sync before you lose work |
-| ★ Setup progress | "14/17 steps OK"; tap runs `check` and shows the next step | Makes the setup resumable at a glance |
+| ★ Setup progress | "14/20 steps OK"; tap runs `check` and shows the next step | Makes the setup resumable at a glance |
 | ★ Handoffs waiting | Count of open Requests addressed to this project or "next LLM" | Work left by another LLM is not forgotten |
 | Model and cost | Current model, effort and this session's cost | Supports the "smallest model that does the job" rule |
 | Trash due | Number of trash folders past their purge date | Purges happen on time, with your yes |

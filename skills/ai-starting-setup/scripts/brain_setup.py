@@ -56,6 +56,9 @@ DEFAULTS: Dict = {
     "jobs": {"label_prefix": "com.secondbrain", "sync_minutes": 5, "backup_minutes": 60,
              "bin_dir": "~/bin", "log_dir": "", "app_wrapper": "auto"},
     "skills": {"enabled": True, "repo_url": "", "local_path": "~/Projects/skills"},
+    "cli_hub": {"enabled": False, "repo_url": "", "local_path": "~/Projects/cli-hub"},  # optional Mac app
+    "tracker": {"enabled": False, "repo_url": "", "local_path": "~/Projects/all-projects-tracker",
+                "output": "~/.second-brain/tracker/tracker-data.json"},  # optional all-projects tracker
     "learning": {"enabled": False},  # optional tutor: skills/learning-on-the-go
     # How the vault is organized. choice: "" (not asked yet) | "default" (numbered layout) | "custom"
     # (the user's own scheme, written in 10 Organization rules.md). numbering=false = classic unnumbered names.
@@ -123,6 +126,8 @@ class Ctx:
             "github_repo": (gh.get("user") + "/" + gh.get("repo")) if gh.get("user") else "<your-user>/" + gh.get("repo", "my-vault"),
             "skills_repo": c["skills"].get("repo_url") or "<your skills repo>",
             "skills_path": c["skills"]["local_path"],
+            "cli_hub_path": c["cli_hub"]["local_path"], "tracker_path": c["tracker"]["local_path"],
+            "tracker_output": c["tracker"]["output"],
             "backup_folder": c["backup"]["folder"], "label_prefix": c["jobs"]["label_prefix"],
             "first_project": c["first_project"], "today": dt.date.today().isoformat(),
             "purge_date": (dt.date.today() + dt.timedelta(days=PURGE_DAYS)).isoformat(),
@@ -818,6 +823,106 @@ def a_skills(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> N
         log.extend("  " + l for l in out.splitlines()[-15:])
 
 
+def s_cli_hub(ctx: Ctx) -> R:
+    c = ctx.cfg["cli_hub"]
+    if not c["enabled"]:
+        return "off", []
+    if ctx.os != "macos":
+        return "off", ["macOS only"]
+    for app in ("/Applications/CLI Hub.app", "~/Applications/CLI Hub.app"):
+        if ctx.p(app).exists():
+            return "ok", []
+    lp = ctx.p(c["local_path"])
+    if (lp / "Package.swift").exists():
+        return "missing", ["CLI Hub.app not built yet: build it from %s (steps.md#cli-hub)" % lp]
+    return "manual", ["CLI Hub repo not at %s%s (not cloned or not built yet)" % (
+        lp, "" if c.get("repo_url") else "; set cli_hub.repo_url")]
+
+
+def a_cli_hub(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    """Clones the repo only. The Swift build takes minutes, so the commands are printed and the
+    assistant asks the user before running them. Never sudo."""
+    c = ctx.cfg["cli_hub"]
+    lp = ctx.p(c["local_path"])
+    if not lp.exists() and c.get("repo_url"):
+        log.append("git clone %s %s" % (c["repo_url"], lp))
+        if not dry:
+            lp.parent.mkdir(parents=True, exist_ok=True)
+            run(["git", "clone", "-q", c["repo_url"], str(lp)], timeout=120)
+    if not (lp / "Package.swift").exists():
+        log.append("no Package.swift at %s yet: nothing to build" % lp)
+        return
+    if not shutil.which("swift"):
+        log.append("swift not found: install the Command Line Tools first (xcode-select --install), then run apply cli-hub again")
+        return
+    log.append("NOT RUN (takes minutes; ask the user first). Build commands:")
+    log.append('  cd "%s" && swift build' % lp)
+    log.append('  cd "%s" && scripts/build-app.sh' % lp)
+    log.append('  mkdir -p ~/Applications && cp -R "%s/build/CLI Hub.app" ~/Applications/' % lp)
+
+
+def tracker_projects(ctx: Ctx) -> List[Path]:
+    root = ctx.vault / "Projects"
+    if not root.is_dir():
+        return []
+    return sorted(d for d in root.iterdir() if d.is_dir() and not d.name.startswith((".", "98", "95")))
+
+
+CHECKLIST = "Tracker checklist.json"
+
+
+def s_tracker(ctx: Ctx) -> R:
+    c = ctx.cfg["tracker"]
+    if not c["enabled"]:
+        return "off", []
+    lp = ctx.p(c["local_path"])
+    if not (lp / "sync" / "build_index.py").exists():
+        return ("missing" if c.get("repo_url") else "manual",
+                ["tracker code not at %s%s" % (lp, "" if c.get("repo_url") else " (set tracker.repo_url: steps.md#tracker)")])
+    if ctx.cfg["projects_folder"] != "Projects":
+        return "manual", ["the tracker scans a folder named Projects; yours is %s (rename it or ask the tracker's maker)" % ctx.cfg["projects_folder"]]
+    dirs = tracker_projects(ctx)
+    if not dirs:
+        return "manual", ["no project folders in %s/Projects yet" % ctx.vault]
+    lacking = [d.name for d in dirs if not (d / CHECKLIST).exists()]
+    if lacking:
+        return "differs", ["no %s in: %s" % (CHECKLIST, ", ".join(lacking))]
+    code, out = run([sys.executable, str(lp / "sync" / "validate.py")] + [str(d / CHECKLIST) for d in dirs], timeout=20)
+    if code != 0:
+        return "differs", [l.strip() for l in out.splitlines() if l.startswith(("FAIL", "  -")) or code == 127][:8]
+    return "ok", []
+
+
+def a_tracker(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    c = ctx.cfg["tracker"]
+    lp = ctx.p(c["local_path"])
+    if not lp.exists() and c.get("repo_url"):
+        log.append("git clone %s %s" % (c["repo_url"], lp))
+        if not dry:
+            lp.parent.mkdir(parents=True, exist_ok=True)
+            run(["git", "clone", "-q", c["repo_url"], str(lp)], timeout=120)
+    template = json.loads((ASSETS / "tracker" / CHECKLIST).read_text(encoding="utf-8"))
+    for d in tracker_projects(ctx):
+        dst = d / CHECKLIST
+        if dst.exists():
+            continue  # never overwrite
+        doc = dict(template, name=re.sub(r"^\d+\s+", "", d.name), folder="Projects/" + d.name,
+                   started=dt.date.today().isoformat())
+        write_new(dst, json.dumps(doc, indent=2, ensure_ascii=False) + "\n", dry, log)
+    build = lp / "sync" / "build_index.py"
+    out = ctx.p(c["output"])
+    if build.exists():
+        log.append("python3 %s %s %s" % (build, ctx.vault, out))
+        if not dry:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            code, msg = run([sys.executable, str(build), str(ctx.vault), str(out)], timeout=60)
+            log.append("  " + (msg.splitlines()[-1] if msg else "no output") + ("" if code == 0 else " (FAILED, exit %d)" % code))
+    else:
+        log.append("tracker code not found at %s: nothing built" % lp)
+    log.append("open the viewer: cp %s %s/ && cd %s && python3 -m http.server, then open http://localhost:8000"
+               % (lp / "viewer" / "index.html", out.parent, out.parent))
+
+
 def learning_dir(ctx: Ctx) -> Path:
     return ctx.brain / ("07 Learning" if ctx.numbered else "Learning")
 
@@ -954,6 +1059,8 @@ STEPS = [
     Step("backup-job", "Hourly Google Drive backup + restore playbook", s_backup, a_backup, ("config",)),
     Step("health-check", "Health check writes Inbox alerts", s_health, a_health, ("config",)),
     Step("shared-skills", "One copy of every skill for every LLM", s_skills, a_skills),
+    Step("cli-hub", "Optional, macOS: CLI Hub app, one window to launch and update your AI CLIs", s_cli_hub, a_cli_hub),
+    Step("tracker", "Optional: all-projects tracker (one page with the progress of every project)", s_tracker, a_tracker, ("config",)),
     Step("learning", "Optional: Learning on the Go tutor (explains what agents do, remembers what you know)", s_learning, a_learning, ("config",)),
     Step("projects", "Projects with State block and 91 Findings", s_projects, a_projects, ("config",)),
     Step("admin-project", "One admin project in your main LLM: second brain upkeep + skills (+ weekly audit)", s_admin, a_files(is_admin), ("config",)),

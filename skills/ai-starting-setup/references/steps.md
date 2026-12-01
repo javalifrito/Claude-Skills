@@ -265,6 +265,55 @@ python3 {{skills_path}}/tools/sync_skills.py
 ```
 Audit every third-party skill before adding it.
 
+## cli-hub
+### Why
+Every AI CLI (Claude, Codex, Gemini, Antigravity, Copilot) is started in a terminal, updated by its own command, and easy to launch in the wrong folder (the home folder, where it can see everything). CLI Hub is an optional Mac app: one window to start each CLI in a project folder you pick, update it, and see which sessions are open. macOS only; on Linux and Windows this step stays OFF.
+### What it changes
+Clones the CLI Hub repo into `{{cli_hub_path}}` and, after your yes, builds `CLI Hub.app` there and copies it to `~/Applications`. It never uses sudo and never touches your vault.
+### Do
+macOS only. First, check the Xcode Command Line Tools (the build needs them). If this prints a path, they are installed; if not, run `xcode-select --install` and wait:
+```
+xcode-select -p
+```
+2. Turn the step on and save the repo address (ask the user for it; there is no default):
+```
+{{setup}} init --set cli_hub.enabled=true --set cli_hub.repo_url=<repo address> --set cli_hub.local_path={{cli_hub_path}}
+```
+3. Clone it (ask first). The script prints the build commands and does not run them:
+```
+{{setup}} apply cli-hub
+```
+4. The build takes a few minutes. Tell the user, ask for a yes, then run the printed commands in order: `swift build`, then `scripts/build-app.sh`, then copy `build/CLI Hub.app` to `~/Applications/`.
+5. Open it from `~/Applications` (first time: right-click, Open, because the app is not notarized). Run `check` again: it reads OK when the app exists.
+
+## tracker
+### Why
+With several projects and several LLMs it is hard to see what is done, what is running and what waits for you. Each project keeps one small file, `Tracker checklist.json` (milestones, tasks, state, which LLM is working on what). Any LLM can update it. The tracker reads all of them and shows one page: progress of every project, current tasks, what needs you.
+### What it changes
+Clones the tracker repo into `{{tracker_path}}` (Python standard library only, no installs). Writes a starter `Tracker checklist.json` into each project folder that lacks one (never overwrites). Writes the combined data file to `{{tracker_output}}`. The format is in the skill: `assets/tracker/CHECKLIST-FORMAT.md` and `checklist.schema.json`; copy them into your tracker project note so every LLM knows how to update a step.
+### Do
+1. Ask the user for the tracker repo address (no default), then turn the step on:
+```
+{{setup}} init --set tracker.enabled=true --set tracker.repo_url=<repo address> --set tracker.local_path={{tracker_path}}
+```
+2. Preview, then ask and run:
+```
+{{setup}} apply tracker --dry-run
+```
+```
+{{setup}} apply tracker
+```
+3. Show the page (macOS, Linux, Windows with Python installed; use `py` on Windows). Copy the viewer next to the data file, then serve that folder:
+```
+cp {{tracker_path}}/viewer/index.html "$(dirname {{tracker_output}})/"
+```
+```
+cd "$(dirname {{tracker_output}})" && python3 -m http.server
+```
+Open `http://localhost:8000`. Re-run `{{setup}} apply tracker` to refresh the data (or schedule it).
+4. Tell every LLM the rule: update the step's state in `Tracker checklist.json` when you start, block or finish work (format: `assets/tracker/CHECKLIST-FORMAT.md`).
+Folders starting with `98`, `95` or `.` are skipped. The tracker scans the vault folder named `Projects`.
+
 ## learning
 ### Why
 Agents do a lot of things you may never have seen: branches, cron jobs, keys. Learning on the Go is an optional tutor. While an agent works for you it shows a short lesson card only for things you do not know yet, remembers what you learned in a small profile, and can quiz you from a fixed question bank that costs no model tokens. It is off by default because it adds a little text to every task.

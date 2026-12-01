@@ -317,6 +317,97 @@ class Learning(Base):
         self.assertFalse((self.vault / "Alex's Brain" / "07 Learning").exists())
 
 
+class OptionalApps(Base):
+    """cli-hub and tracker: off by default, never overwrite, macOS only for the app."""
+
+    def fake_tracker(self):
+        d = self.root / "tracker"
+        (d / "sync").mkdir(parents=True)
+        (d / "sync" / "validate.py").write_text(
+            "import json,sys\nfor f in sys.argv[1:]:\n    json.load(open(f))\n    print('PASS ' + f)\n")
+        (d / "sync" / "build_index.py").write_text(
+            "import sys\nopen(sys.argv[2], 'w').write('{}')\nprint('built')\n")
+        return d
+
+    def projects(self):
+        for n in ("01 Alpha", "02 Beta", "98 Old"):
+            (self.vault / "Projects" / n).mkdir(parents=True)
+
+    def test_off_by_default_and_not_in_safe_default(self):
+        self.init()
+        st = self.status()
+        self.assertEqual(st["cli-hub"]["status"], "off")
+        self.assertEqual(st["tracker"]["status"], "off")
+        for sid in ("cli-hub", "tracker"):
+            self.assertNotIn(sid, bs.SAFE_DEFAULT)
+
+    def test_cli_hub_off_outside_macos_and_checks_on_macos(self):
+        self.init("--set", "cli_hub.enabled=true", "--set", "cli_hub.local_path=" + str(self.root / "hub"))
+        rc, out = call("check", *self.v, "--json", home=self.home, osn="linux")
+        s = {x["id"]: x for x in json.loads(out)["steps"]}["cli-hub"]
+        self.assertEqual((s["status"], s["details"]), ("off", ["macOS only"]))
+
+        def mac():
+            rc, out = call("check", *self.v, "--json", home=self.home, osn="macos")
+            return {x["id"]: x for x in json.loads(out)["steps"]}["cli-hub"]["status"]
+        self.assertEqual(mac(), "manual")  # repo not cloned
+        (self.root / "hub").mkdir()
+        (self.root / "hub" / "Package.swift").write_text("// swift")
+        self.assertEqual(mac(), "missing")  # not built
+        (self.home / "Applications" / "CLI Hub.app").mkdir(parents=True)
+        self.assertEqual(mac(), "ok")
+
+    def test_cli_hub_apply_prints_build_commands_and_runs_nothing(self):
+        hub = self.root / "hub"
+        hub.mkdir()
+        (hub / "Package.swift").write_text("// swift")
+        self.init("--set", "cli_hub.enabled=true", "--set", "cli_hub.local_path=" + str(hub))
+        import unittest.mock as um
+        with um.patch.object(bs.shutil, "which", return_value="/usr/bin/swift"):
+            rc, out = call("apply", "cli-hub", *self.v, home=self.home, osn="macos")
+        self.assertIn("swift build", out)
+        self.assertIn("scripts/build-app.sh", out)
+        self.assertIn("NOT RUN", out)
+        self.assertFalse((hub / "build").exists())
+
+    def test_tracker_differs_when_a_project_lacks_the_checklist(self):
+        t = self.fake_tracker()
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t),
+                  "--set", "tracker.output=" + str(self.root / "out" / "tracker-data.json"))
+        call("apply", *self.v, home=self.home)
+        self.projects()
+        st = self.status()["tracker"]
+        self.assertEqual(st["status"], "differs")
+        self.assertIn("01 Alpha", st["details"][0])
+        self.assertIn("02 Beta", st["details"][0])
+        self.assertNotIn("98 Old", st["details"][0])
+
+    def test_tracker_apply_writes_checklists_never_overwrites_and_builds(self):
+        t = self.fake_tracker()
+        out = self.root / "out" / "tracker-data.json"
+        self.init("--set", "tracker.enabled=true", "--set", "tracker.local_path=" + str(t),
+                  "--set", "tracker.output=" + str(out))
+        call("apply", *self.v, home=self.home)
+        self.projects()
+        mine = self.vault / "Projects" / "01 Alpha" / "Tracker checklist.json"
+        mine.write_text('{"mine": true}')
+        rc, _ = call("apply", "tracker", *self.v, home=self.home)
+        self.assertEqual(rc, 0)
+        self.assertEqual(mine.read_text(), '{"mine": true}')
+        doc = json.loads((self.vault / "Projects" / "02 Beta" / "Tracker checklist.json").read_text())
+        self.assertEqual(doc["name"], "Beta")
+        self.assertRegex(doc["started"], r"^\d{4}-\d\d-\d\d$")
+        self.assertFalse((self.vault / "Projects" / "98 Old" / "Tracker checklist.json").exists())
+        self.assertTrue(out.exists())
+
+    def test_template_shape(self):
+        doc = json.loads((SKILL / "assets" / "tracker" / "Tracker checklist.json").read_text())
+        self.assertEqual(doc["phase"], "active")
+        self.assertIsNone(doc["finished"])
+        ids = [s["id"] for g in doc["groups"] for s in g["steps"]]
+        self.assertEqual(len(ids), len(set(ids)))
+
+
 class Organization(Base):
     def test_not_chosen_is_manual_and_writes_nothing(self):
         call("init", *self.v, "--set", "owner_name=Alex", "--set", "skills.enabled=false", home=self.home)
