@@ -39,6 +39,7 @@ On Windows use `py` instead of `python3`. After step 2 the vault path is remembe
 | `apply ... --dry-run` | Shows what would happen, changes nothing |
 | `explain on` / `explain off` | Explanations toggle (saved in the config) |
 | `trash` | Lists trash folders past their purge date. Never purges |
+| `rename_layout.py --vault <v> --map <map.json> [--brain <name>] [--apply]` | Renames notes/folders from a map and rewrites every reference (Markdown links, `%20` links, plain-text paths, scripts). Dry run by default; fails if an old reference is left. `assets/layout/numbering-v1.json` upgrades a vault made with unnumbered names |
 
 ## The flow
 1. Run `check`. Tell the user in one short table what is already done and what is left.
@@ -61,10 +62,13 @@ On Windows use `py` instead of `python3`. After step 2 the vault path is remembe
 | 13 | `shared-skills`: one copy of every skill for every LLM tool | yes (asks first) |
 | 14 | `projects`: first project folder with State block and Findings | yes |
 
-3. Finish with `check`. Everything should read OK, OFF, or MANUAL with a reason the user accepted. Show the final table, then point to `99 Owner only/Personalization lines.md` for the chat apps.
+3. Finish with `check`. Everything should read OK, OFF, or MANUAL with a reason the user accepted. Show the final table, then point to `99 Owner only/01 Personalization lines.md` for the chat apps.
 
 ## Repair mode
 Same flow. The user's existing files always win: `DIFFERS` is a question, never an automatic change. A job that reports a problem points to its log; read the end of the log and `guide <step>` before proposing a fix.
+
+## Names and numbering
+Every note and folder is numbered (`NN Name`, lower = read first; `00 Start here.md` once per folder; 90-99 = background slots: 91 Findings, 95 Archive, 98 Trash, 99 not edited by LLMs). A vault made with the older unnumbered names is reported as `DIFFERS ... old name` and is never duplicated: run `rename_layout.py` with `assets/layout/numbering-v1.json` (dry run first, then `--apply`), inside git so it can be reverted.
 
 ## Files
 - `references/steps.md`: every step, why and how, with manual instructions for macOS, Linux and Windows.

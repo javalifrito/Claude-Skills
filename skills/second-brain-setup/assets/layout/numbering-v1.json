@@ -1,0 +1,129 @@
+{
+ "about": "Numbering v1 (2026-12-01): old -> new names. __BRAIN__ = your brain folder. Used by brain_setup.py (old names are reported, never recreated) and by rename_layout.py to rename an existing vault.",
+ "renames": [
+  [
+   "__BRAIN__/01 LLM Rules/Shared rules.md",
+   "__BRAIN__/01 LLM Rules/01 Shared rules.md"
+  ],
+  [
+   "__BRAIN__/01 LLM Rules/Autonomy and consent.md",
+   "__BRAIN__/01 LLM Rules/02 Autonomy and consent.md"
+  ],
+  [
+   "__BRAIN__/01 LLM Rules/Security guide.md",
+   "__BRAIN__/01 LLM Rules/03 Security guide.md"
+  ],
+  [
+   "__BRAIN__/01 LLM Rules/Operating model.md",
+   "__BRAIN__/01 LLM Rules/04 Operating model.md"
+  ],
+  [
+   "__BRAIN__/01 LLM Rules/Model map.md",
+   "__BRAIN__/01 LLM Rules/05 Model map.md"
+  ],
+  [
+   "__BRAIN__/01 LLM Rules/_Adapter template.md",
+   "__BRAIN__/01 LLM Rules/06 Adapter template.md"
+  ],
+  [
+   "__BRAIN__/01 LLM Rules/CLAUDE/Claude rules.md",
+   "__BRAIN__/01 LLM Rules/07 Claude rules.md"
+  ],
+  [
+   "__BRAIN__/01 LLM Rules/CHATGPT/ChatGPT rules.md",
+   "__BRAIN__/01 LLM Rules/08 OpenAI rules.md"
+  ],
+  [
+   "__BRAIN__/01 LLM Rules/GEMINI/Gemini rules.md",
+   "__BRAIN__/01 LLM Rules/09 Google rules.md"
+  ],
+  [
+   "__BRAIN__/02 Resources/LLM-BRIDGE.md",
+   "__BRAIN__/02 Resources/01 LLM bridge.md"
+  ],
+  [
+   "__BRAIN__/02 Resources/Resources registry.md",
+   "__BRAIN__/02 Resources/02 Resources registry.md"
+  ],
+  [
+   "__BRAIN__/02 Resources/Global resources.md",
+   "__BRAIN__/02 Resources/03 Global resources.md"
+  ],
+  [
+   "__BRAIN__/02 Resources/Cost summary.md",
+   "__BRAIN__/02 Resources/99 Cost summary.md"
+  ],
+  [
+   "__BRAIN__/03 Profile/Me and setup.md",
+   "__BRAIN__/03 Profile/01 Me and setup.md"
+  ],
+  [
+   "__BRAIN__/03 Profile/Financial base.md",
+   "__BRAIN__/03 Profile/02 Financial base.md"
+  ],
+  [
+   "__BRAIN__/04 Knowledge/Decisions log.md",
+   "__BRAIN__/04 Knowledge/01 Decisions log.md"
+  ],
+  [
+   "__BRAIN__/04 Knowledge/Lessons.md",
+   "__BRAIN__/04 Knowledge/02 Lessons.md"
+  ],
+  [
+   "__BRAIN__/04 Knowledge/Templates.md",
+   "__BRAIN__/04 Knowledge/03 Templates.md"
+  ],
+  [
+   "__BRAIN__/04 Knowledge/Model evidence.md",
+   "__BRAIN__/04 Knowledge/04 Model evidence.md"
+  ],
+  [
+   "__BRAIN__/04 Knowledge/Skills learnings.md",
+   "__BRAIN__/04 Knowledge/05 Skills learnings.md"
+  ],
+  [
+   "__BRAIN__/04 Knowledge/Playbooks/Restore from backup.md",
+   "__BRAIN__/04 Knowledge/Playbooks/01 Restore from backup.md"
+  ],
+  [
+   "__BRAIN__/04 Knowledge/Playbooks/Shared skills.md",
+   "__BRAIN__/04 Knowledge/Playbooks/02 Shared skills.md"
+  ],
+  [
+   "__BRAIN__/04 Knowledge/Playbooks/Trash and purge.md",
+   "__BRAIN__/04 Knowledge/Playbooks/03 Trash and purge.md"
+  ],
+  [
+   "__BRAIN__/04 Knowledge/Playbooks",
+   "__BRAIN__/04 Knowledge/06 Playbooks"
+  ],
+  [
+   "__BRAIN__/06 Bridge/LLM HANDOFF.md",
+   "__BRAIN__/06 Bridge/01 LLM handoff.md"
+  ],
+  [
+   "__BRAIN__/06 Bridge/Requests.md",
+   "__BRAIN__/06 Bridge/02 Requests.md"
+  ],
+  [
+   "__BRAIN__/06 Bridge/Change log.md",
+   "__BRAIN__/06 Bridge/03 Change log.md"
+  ],
+  [
+   "__BRAIN__/06 Bridge/Audit log.md",
+   "__BRAIN__/06 Bridge/04 Audit log.md"
+  ],
+  [
+   "__BRAIN__/06 Bridge/Backup log.md",
+   "__BRAIN__/06 Bridge/05 Backup log.md"
+  ],
+  [
+   "__BRAIN__/06 Bridge/Findings.md",
+   "__BRAIN__/06 Bridge/91 Findings.md"
+  ],
+  [
+   "__BRAIN__/99 Owner only/Personalization lines.md",
+   "__BRAIN__/99 Owner only/01 Personalization lines.md"
+  ]
+ ]
+}

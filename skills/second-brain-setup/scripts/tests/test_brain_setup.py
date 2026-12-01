@@ -60,15 +60,15 @@ class FreshSetup(Base):
         rc, out = call("apply", *self.v, home=self.home)
         self.assertEqual(rc, 0)
         brain = self.vault / "Alex's Brain"
-        for rel in ["01 LLM Rules/Shared rules.md", "01 LLM Rules/Autonomy and consent.md",
-                    "01 LLM Rules/CLAUDE/Claude rules.md", "01 LLM Rules/CHATGPT/ChatGPT rules.md",
-                    "06 Bridge/Change log.md", "04 Knowledge/Playbooks/Restore from backup.md"]:
+        for rel in ["01 LLM Rules/01 Shared rules.md", "01 LLM Rules/02 Autonomy and consent.md",
+                    "01 LLM Rules/07 Claude rules.md", "01 LLM Rules/08 OpenAI rules.md",
+                    "06 Bridge/03 Change log.md", "04 Knowledge/06 Playbooks/01 Restore from backup.md"]:
             self.assertTrue((brain / rel).exists(), rel)
         self.assertFalse((brain / "01 LLM Rules/GEMINI").exists())  # gemini not chosen
         self.assertTrue((self.vault / "Projects/01 Second Brain/91 Findings.md").exists())
         self.assertTrue((self.vault / ".githooks/pre-commit").exists())
         self.assertIn("second-brain:start", (self.home / ".claude/CLAUDE.md").read_text())
-        text = (brain / "01 LLM Rules/Autonomy and consent.md").read_text()
+        text = (brain / "01 LLM Rules/02 Autonomy and consent.md").read_text()
         self.assertIn("Alex", text)
         self.assertNotIn("{{", text)
         st = self.status()
@@ -98,7 +98,7 @@ class Repair(Base):
         super().setUp()
         self.init()
         call("apply", *self.v, home=self.home)
-        self.rules = self.vault / "Alex's Brain/01 LLM Rules/Shared rules.md"
+        self.rules = self.vault / "Alex's Brain/01 LLM Rules/01 Shared rules.md"
 
     def test_differs_is_flagged_never_overwritten(self):
         self.rules.write_text("# My own rules\n\n## Communication (mine)\nshort\n")
@@ -112,11 +112,11 @@ class Repair(Base):
         self.rules.write_text("# Mine\n")
         call("apply", *self.v, "rules", "--fix", home=self.home)
         self.assertEqual(self.rules.read_text(), "# Mine\n")
-        prop = list((self.vault / "Alex's Brain/05 Inbox/setup proposals").rglob("Shared rules.md"))
+        prop = list((self.vault / "Alex's Brain/05 Inbox/setup proposals").rglob("01 Shared rules.md"))
         self.assertEqual(len(prop), 1)
         call("apply", *self.v, "rules", "--replace", home=self.home)
         self.assertIn("## Thinking partner", self.rules.read_text())
-        trashed = list((self.vault / "98 Trash").rglob("Shared rules.md"))
+        trashed = list((self.vault / "98 Trash").rglob("01 Shared rules.md"))
         self.assertEqual(len(trashed), 1)
         self.assertEqual(trashed[0].read_text(), "# Mine\n")
         self.assertIn("Purge date", (trashed[0].parent / "README.txt").read_text())
@@ -211,3 +211,64 @@ class PublicSafety(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Numbering(Base):
+    """Vaults made before numbering v1 keep working: old names are reported, never duplicated, and renamable."""
+
+    def make_old_vault(self):
+        self.init()
+        call("apply", *self.v, home=self.home)
+        brain = self.vault / "Alex's Brain"
+        pairs = [(o.replace("__BRAIN__", "Alex's Brain"), n.replace("__BRAIN__", "Alex's Brain"))
+                 for o, n in bs.legacy_pairs()]
+        for old, new in reversed(pairs):  # undo: new -> old (folder last-in, first-out)
+            if (self.vault / new).exists():
+                (self.vault / old).parent.mkdir(parents=True, exist_ok=True)
+                (self.vault / new).rename(self.vault / old)
+        (brain / OLD["rules"]).write_text(
+            "# Shared rules\nSee [x](../04%20Knowledge/" + OLD["link"] + ") and `06 Bridge/" + OLD["log"] + "`.\n")
+        return brain
+
+    def test_old_names_flagged_not_recreated(self):
+        brain = self.make_old_vault()
+        self.assertTrue((brain / OLD["claude"]).exists())
+        st = self.status()
+        self.assertEqual(st["rules"]["status"], "differs")
+        self.assertIn("old name", " ".join(st["rules"]["details"]))
+        call("apply", *self.v, home=self.home)
+        self.assertFalse((brain / NEW["rules"]).exists())
+        self.assertFalse((brain / NEW["claude"]).exists())
+
+    def test_rename_layout_renames_and_rewrites_links(self):
+        import rename_layout as rl
+        brain = self.make_old_vault()
+        m = str(SKILL / "assets/layout/numbering-v1.json")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(rl.main(["--vault", str(self.vault), "--map", m, "--brain", "Alex's Brain"]), 0)
+            self.assertTrue((brain / OLD["rules"]).exists())  # dry run changed nothing
+            self.assertEqual(rl.main(["--vault", str(self.vault), "--map", m, "--brain", "Alex's Brain", "--apply"]), 0)
+        t = (brain / NEW["rules"]).read_text()
+        self.assertIn("../04%20Knowledge/" + NEW["link"], t)
+        self.assertIn("`06 Bridge/" + NEW["log"] + "`", t)
+        self.assertTrue((brain / NEW["claude"]).exists())
+        self.assertFalse((brain / "01 LLM Rules" / OLD["claude"].split("/")[1]).exists())
+        st = self.status()
+        self.assertNotIn("old name", " ".join(st["rules"]["details"]))  # only the stub's missing headings remain
+        self.assertEqual(st["knowledge"]["status"], "ok")
+
+    def test_rewrite_is_idempotent_and_respects_boundaries(self):
+        import rename_layout as rl
+        old, new = "Change" + " log.md", "03 Change" + " log.md"
+        pat, table = rl.build_pattern(rl.tails("B/06 Bridge/" + old, "B/06 Bridge/" + new))
+        s = "`%s` · %s.bak · My%s · %s" % (new, old, old, old)
+        out = pat.sub(lambda m: table[m.group(0)], s)
+        self.assertEqual(out, "`%s` · %s.bak · My%s · %s" % (new, old, old, new))
+
+
+# Built from pieces so a rename run over this repo cannot rewrite the old names under test.
+_S = "Shared" + " rules.md"
+OLD = {"rules": "01 LLM Rules/" + _S, "claude": "01 LLM Rules/" + "CLAUDE/Claude" + " rules.md",
+       "link": "Playbooks/" + "Restore%20from%20backup.md", "log": "Change" + " log.md"}
+NEW = {"rules": "01 LLM Rules/01 " + _S, "claude": "01 LLM Rules/07 Claude" + " rules.md",
+       "link": "06%20Playbooks/01%20Restore%20from%20backup.md", "log": "03 Change" + " log.md"}

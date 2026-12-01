@@ -1,6 +1,6 @@
 # Skills catalog
 
-The one list of skills for every LLM (Claude, Codex, Antigravity/Gemini, Hermes, others). **Check it before any task. Install only what the task needs, at the narrowest scope.** Procedure: vault `Javali's Brain/01 LLM Rules/Operating model.md`.
+The one list of skills for every LLM (Claude, Codex, Antigravity/Gemini, Hermes, others). **Check it before any task. Install only what the task needs, at the narrowest scope.** Procedure: vault `Javali's Brain/01 LLM Rules/04 Operating model.md`.
 
 - Format: every skill is an [Agent Skills](https://agentskills.io) folder (`SKILL.md` + optional `scripts/`, `references/`, `assets/`), so the same folder works in every tool that supports the standard.
 - Layout: `skills/<name>/` for single skills, `packs/<subject>/` for single-subject packs.

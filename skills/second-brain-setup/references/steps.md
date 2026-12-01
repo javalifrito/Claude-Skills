@@ -57,7 +57,7 @@ Every LLM reads the same rules first, so they all work the same way: Shared rule
 ```
 {{setup}} apply rules
 ```
-If the check says DIFFERS, the user already has these files with other sections. Ask: keep yours, add a suggested version to the Inbox to merge by hand (`--fix`), or replace (old file goes to trash, `--replace`). Then read `Autonomy and consent.md` together with the user and edit section 2 (what always needs their OK) to their taste.
+If the check says DIFFERS, the user already has these files with other sections. Ask: keep yours, add a suggested version to the Inbox to merge by hand (`--fix`), or replace (old file goes to trash, `--replace`). Then read `02 Autonomy and consent.md` together with the user and edit section 2 (what always needs their OK) to their taste.
 
 ## knowledge
 ### Why
@@ -93,7 +93,7 @@ It creates the file if missing (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/
 ```
 2. Chat apps (claude.ai, ChatGPT, Gemini app) can't be set up by a script. Open this note in Obsidian and paste each line into that app's settings, as the note says:
 ```
-{{brain}}/99 Owner only/Personalization lines.md
+{{brain}}/99 Owner only/01 Personalization lines.md
 ```
 3. Restart each LLM tool so it reads the new file.
 
@@ -175,7 +175,7 @@ macOS protects Documents, Desktop and Downloads. A background job can only read 
 
 ## backup-job
 ### Why
-The third copy: every hour, changed files are copied to Google Drive, with 30 days of old versions and 3 daily full zips. It is plain Python, zero tokens. It also pulls back files you edited directly in Drive (for example from your phone). Restore guide: `{{brain}}/04 Knowledge/Playbooks/Restore from backup.md`.
+The third copy: every hour, changed files are copied to Google Drive, with 30 days of old versions and 3 daily full zips. It is plain Python, zero tokens. It also pulls back files you edited directly in Drive (for example from your phone). Restore guide: `{{brain}}/04 Knowledge/06 Playbooks/01 Restore from backup.md`.
 ### Do
 1. Install Google Drive for desktop and sign in (`references/software.md#google-drive`). The backup goes to this folder in your Drive:
 ```
@@ -190,7 +190,7 @@ On macOS give `VaultBackup.app` Full Disk Access (`mac-permissions` above). On W
 ```
 python3 "{{bin_dir}}/vault_backup.py" --dry-run
 ```
-4. After the next hourly run, check `{{bridge}}/Backup log.md` in Obsidian: the newest entry should say OK.
+4. After the next hourly run, check `{{bridge}}/05 Backup log.md` in Obsidian: the newest entry should say OK.
 
 ## health-check
 ### Why
@@ -214,7 +214,7 @@ Skills are reusable instructions for LLMs. Instead of installing each skill sepa
 ```
 {{setup}} apply shared-skills
 ```
-3. Restart each LLM tool. Daily start rule (also in `{{brain}}/04 Knowledge/Playbooks/Shared skills.md`):
+3. Restart each LLM tool. Daily start rule (also in `{{brain}}/04 Knowledge/06 Playbooks/02 Shared skills.md`):
 ```
 git -C {{skills_path}} pull
 ```
@@ -230,7 +230,7 @@ Every project gets the same small frame: a State block at the top of its `00 Sta
 ```
 {{setup}} apply projects
 ```
-For existing projects that lack the State block, show the user the list and add the block (`{{brain}}/04 Knowledge/Templates.md`) with their OK. New project later: make a folder `{{projects}}/NN <name>/`, then run the same command.
+For existing projects that lack the State block, show the user the list and add the block (`{{brain}}/04 Knowledge/03 Templates.md`) with their OK. New project later: make a folder `{{projects}}/NN <name>/`, then run the same command.
 
 ## finish
 ### Why

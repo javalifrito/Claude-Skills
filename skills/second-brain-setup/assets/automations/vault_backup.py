@@ -9,8 +9,8 @@ Layout inside the backup root (default: <My Drive>/{{backup_folder}}/):
   state.json               file sizes + mtimes from the last run (change detection)
 
 Every run that changes something appends an entry to the vault log
-({{brain}}/06 Bridge/Backup log.md). Restore guide:
-{{brain}}/04 Knowledge/Playbooks/Restore from backup.md.
+({{brain}}/06 Bridge/05 Backup log.md). Restore guide:
+{{brain}}/04 Knowledge/06 Playbooks/01 Restore from backup.md.
 
 Python 3.9+, standard library only. Exit codes: 0 ok, 1 failed, 4 already running.
 """
@@ -32,7 +32,7 @@ KEEP_VERSIONS_DAYS = 30  # old copies of changed/deleted files
 LOG_ENTRIES = 60         # entries kept in the vault log
 LOG_FILES_SHOWN = 25     # files listed per entry (full list in the manifest)
 
-LOG_REL = "{{bridge}}/Backup log.md"
+LOG_REL = "{{bridge}}/05 Backup log.md"
 DEFAULT_VAULT = Path("{{vault}}")
 DRIVE_ROOT = "{{drive_root}}"  # empty: found automatically
 BACKUP_FOLDER = "{{backup_folder}}"
@@ -222,7 +222,7 @@ LOG_HEADER = """# Backup log
 
 Written by `vault_backup.py` (second-brain-setup, runs hourly). Don't edit by hand.
 One entry per run that found changes or failed, newest first. Full file lists: `manifests/<stamp>.json` in the backup root.
-To restore anything: `{{brain}}/04 Knowledge/Playbooks/Restore from backup.md`.
+To restore anything: `{{brain}}/04 Knowledge/06 Playbooks/01 Restore from backup.md`.
 
 ## Stored backups
 

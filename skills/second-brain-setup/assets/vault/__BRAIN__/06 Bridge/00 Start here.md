@@ -4,11 +4,11 @@ How every LLM keeps the brain in order. Read before changing anything outside yo
 
 | File | What | Who writes |
 |---|---|---|
-| `Change log.md` | Every vault change, newest first | Every LLM, after each change |
-| `Requests.md` | Asks to change shared areas, and handoffs between LLMs | Any LLM; the organizer approves |
-| `Findings.md` | Cross-project improvement ideas | Any LLM; the weekly audit promotes or drops |
-| `Backup log.md` | Every backup run with changes or errors | The backup script only |
-| `Audit log.md` | Weekly audit results | The organizer only |
+| `03 Change log.md` | Every vault change, newest first | Every LLM, after each change |
+| `02 Requests.md` | Asks to change shared areas, and handoffs between LLMs | Any LLM; the organizer approves |
+| `91 Findings.md` | Cross-project improvement ideas | Any LLM; the weekly audit promotes or drops |
+| `05 Backup log.md` | Every backup run with changes or errors | The backup script only |
+| `04 Audit log.md` | Weekly audit results | The organizer only |
 
 ## The mother rule
 1. Your own project folder: change freely, then log it.

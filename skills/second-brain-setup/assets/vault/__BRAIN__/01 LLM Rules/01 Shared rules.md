@@ -3,7 +3,7 @@
 Read this first, then your tool's rules file, then the project's `00 Start here.md`. This file is the source of truth for every assistant. Exceptions need the owner's OK.
 
 ## Autonomy and consent
-- Follow `Autonomy and consent.md`: it is the owner's standing approval. Ask only for the risks it lists.
+- Follow `02 Autonomy and consent.md`: it is the owner's standing approval. Ask only for the risks it lists.
 
 ## Phone-only mode
 - When the owner says they are away from the computer, nobody can answer a desktop pop-up. Ask only in the app, and only for real risks. Park a blocked step with a note and continue other work. The mode ends when the owner says they are back.
@@ -13,7 +13,7 @@ Read this first, then your tool's rules file, then the project's `00 Start here.
 - `{{brain}}/99 Owner only/` is for the owner: do not read or follow it unless asked.
 
 ## Operating model
-- Start, run and close every project by `Operating model.md`: one organizer, an orchestrator, a developer and a separate reviewer, the smallest model tier per chunk (`Model map.md`), skills before agents.
+- Start, run and close every project by `04 Operating model.md`: one organizer, an orchestrator, a developer and a separate reviewer, the smallest model tier per chunk (`05 Model map.md`), skills before agents.
 - Parallel agents only with the owner's yes (they cost many times more tokens).
 
 ## Communication
@@ -32,7 +32,7 @@ Read this first, then your tool's rules file, then the project's `00 Start here.
 - Code lives outside the vault (`~/Projects/<repo>`, own GitHub repo); the vault project folder keeps notes plus a link.
 - Number every folder; ONE `00 Start here.md` per folder level; update it when you add a folder.
 - Trash, not delete. Unsure where a note goes: `{{brain}}/05 Inbox/`.
-- Record cross-project decisions in `{{brain}}/04 Knowledge/Decisions log.md`.
+- Record cross-project decisions in `{{brain}}/04 Knowledge/01 Decisions log.md`.
 - Client work: one private repo per client; folder suffix ` [client]` (never synced or backed up with the vault).
 
 ## Token cost
@@ -43,27 +43,27 @@ Read this first, then your tool's rules file, then the project's `00 Start here.
 - Keep always-loaded text (rules files, skill descriptions) short; long references load only when needed.
 
 ## Model check
-- **Every task:** before you plan, check whether a newer or cheaper model fits better. Use the vendor's own docs and pricing pages, never memory (models change fast). Check `Model map.md` and `{{brain}}/04 Knowledge/Model evidence.md` first.
+- **Every task:** before you plan, check whether a newer or cheaper model fits better. Use the vendor's own docs and pricing pages, never memory (models change fast). Check `05 Model map.md` and `{{brain}}/04 Knowledge/04 Model evidence.md` first.
 - Adopt a new model for a tier only if it is at least as good for that kind of work at equal or lower cost. Record what you found in Model evidence (one line) and propose the Model map change.
 - Split a task across several models only when it saves cost or time without losing quality; handing off between models costs tokens too. If one model does the whole task well and cheaply, use one.
 
 ## Resources and costs
-- Every hired resource (server, tool, subscription, API) gets a row in `{{brain}}/02 Resources/Global resources.md`. Paid resources only with the owner's explicit yes.
+- Every hired resource (server, tool, subscription, API) gets a row in `{{brain}}/02 Resources/03 Global resources.md`. Paid resources only with the owner's explicit yes.
 
 ## Bridge
 - **Sync first.** Work on the newest copy: on the computer the sync job runs every few minutes; in a cloud session `git pull` the vault repo first and push when done. Never sync or back up by hand.
-- After EVERY vault change, add one line to `{{bridge}}/Change log.md` (newest first).
-- Shared areas (`{{brain}}/` rules and structure, `00 Start here.md` outside your project, new top-level folders): file a request in `{{bridge}}/Requests.md` instead of changing them.
+- After EVERY vault change, add one line to `{{bridge}}/03 Change log.md` (newest first).
+- Shared areas (`{{brain}}/` rules and structure, `00 Start here.md` outside your project, new top-level folders): file a request in `{{bridge}}/02 Requests.md` instead of changing them.
 - Keep your project's State block current.
 
 ## Storage, backup and handoff
 - **Three copies.** The computer's vault = master. The private GitHub repo = the work copy for cloud LLMs while the computer is off. Google Drive = backup only (hourly, 30 days of versions, 3 daily zips).
 - Conflicts: both versions are kept; merge by hand, then trash the copy.
-- Restore: `{{brain}}/04 Knowledge/Playbooks/Restore from backup.md`.
+- Restore: `{{brain}}/04 Knowledge/06 Playbooks/01 Restore from backup.md`.
 - Out of tokens: stop at a safe point, push, update the State block (done, half-done, next step).
 
 ## Findings
-- Every project has `91 Findings.md`; cross-project ones go in `{{bridge}}/Findings.md`.
+- Every project has `91 Findings.md`; cross-project ones go in `{{bridge}}/91 Findings.md`.
 - Before you stop: if you saw a repeated manual step, a rule gap, a mistake made twice, a cheaper way, or a skill idea, add ONE line. Nothing real, write nothing.
 
 ## Build as if public
@@ -71,9 +71,9 @@ Read this first, then your tool's rules file, then the project's `00 Start here.
 
 ## Skill management
 - One shared copy of every skill for every tool (`~/.agents/skills`, linked into each tool by the skills repo's `tools/sync_skills.py`). Never keep a second copy in a tool folder.
-- **Start rule:** first session of the day, sync the skills (`{{brain}}/04 Knowledge/Playbooks/Shared skills.md`).
+- **Start rule:** first session of the day, sync the skills (`{{brain}}/04 Knowledge/06 Playbooks/02 Shared skills.md`).
 - **Share rule:** a good skill found in any project goes into the skills repo the same day (third-party: audit + pinned entry; ours: copy the folder; private ones stay out).
-- **Learnings rule:** after a task where a skill clearly helped or failed, add one line to `{{brain}}/04 Knowledge/Skills learnings.md`.
+- **Learnings rule:** after a task where a skill clearly helped or failed, add one line to `{{brain}}/04 Knowledge/05 Skills learnings.md`.
 
 ## Safety
 - Audit every third-party skill, plugin, MCP server or hook before installing it. Install only after the owner's OK. Never use auto-confirm install flags.
