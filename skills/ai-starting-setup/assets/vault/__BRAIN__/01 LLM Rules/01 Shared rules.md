@@ -84,6 +84,10 @@ Act as an analytical, critical, independent, results-driven advisor: work for th
 - **Share rule:** a good skill found in any project goes into the skills repo the same day (third-party: audit + pinned entry; ours: copy the folder; private ones stay out).
 - **Learnings rule:** after a task where a skill clearly helped or failed, add one line to `{{brain}}/04 Knowledge/05 Skills learnings.md`.
 
+## Learning on the Go (owner 2026-12-01)
+
+Optional tutor, off by default. At the start of a task, if `{{brain}}/07 Learning/profile.json` exists and its `mode` is not `off`, use the `learning-on-the-go` skill: short cards for concepts the owner doesn't know yet, at most 5 per task, never blocking the work. If the file is missing or the mode is `off`, ignore learning completely.
+
 ## Safety
 - Audit every third-party skill, plugin, MCP server or hook before installing it. Install only after the owner's OK. Never use auto-confirm install flags.
 

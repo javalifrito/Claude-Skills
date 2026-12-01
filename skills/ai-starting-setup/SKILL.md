@@ -64,8 +64,9 @@ On Windows use `py` instead of `python3`. After step 2 the vault path is remembe
 | 13 | `backup-job`: hourly Google Drive backup, 30 days of versions | yes (asks first) |
 | 14 | `health-check`: problems show up as a note in the Inbox | with step 13 |
 | 15 | `shared-skills`: one copy of every skill for every LLM tool | yes (asks first) |
-| 16 | `projects`: first project folder with State block and Findings | yes |
-| 17 | `admin-project`: one "Brain & System Admin" project in the user's main LLM (Second Brain admin + Skills install/sync threads, weekly audit as a scheduled run) | writes the note; the user creates the project |
+| 16 | `learning`: optional Learning on the Go tutor (off by default; asks first) | yes (only if the user opts in) |
+| 17 | `projects`: first project folder with State block and Findings | yes |
+| 18 | `admin-project`: one "Brain & System Admin" project in the user's main LLM (Second Brain admin + Skills install/sync threads, weekly audit as a scheduled run) | writes the note; the user creates the project |
 
 3. Finish with `check`. Everything should read OK, OFF, or MANUAL with a reason the user accepted. Show the final table, then point to `99 Owner only/01 Personalization lines.md` for the chat apps.
 

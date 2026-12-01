@@ -281,6 +281,42 @@ NEW = {"rules": "01 LLM Rules/01 " + _S, "claude": "01 LLM Rules/07 Claude" + " 
        "link": "06%20Playbooks/01%20Restore%20from%20backup.md", "log": "03 Change" + " log.md"}
 
 
+class Learning(Base):
+    def test_off_by_default_and_not_in_safe_default(self):
+        self.init()
+        self.assertEqual(self.status()["learning"]["status"], "off")
+        self.assertNotIn("learning", bs.SAFE_DEFAULT)
+        call("apply", *self.v, home=self.home)
+        self.assertFalse((self.vault / "Alex's Brain" / "07 Learning").exists())
+
+    def test_missing_then_apply_then_ok(self):
+        self.init("--set", "learning.enabled=true")
+        call("apply", *self.v, home=self.home)  # safe default skips it
+        self.assertEqual(self.status()["learning"]["status"], "missing")
+        rc, _ = call("apply", "learning", *self.v, home=self.home)
+        self.assertEqual(rc, 0)
+        d = self.vault / "Alex's Brain" / "07 Learning"
+        self.assertEqual(json.loads((d / "profile.json").read_text())["mode"], "explain")
+        self.assertIn("learn.py mode explain", (d / "00 Start here.md").read_text())
+        self.assertEqual(self.status()["learning"]["status"], "ok")
+
+    def test_apply_never_overwrites(self):
+        self.init("--set", "learning.enabled=true")
+        d = self.vault / "Alex's Brain" / "07 Learning"
+        d.mkdir(parents=True)
+        (d / "profile.json").write_text('{"mode": "off", "mine": true}')
+        (d / "00 Start here.md").write_text("my note")
+        call("apply", "learning", *self.v, "--fix", home=self.home)
+        self.assertEqual((d / "profile.json").read_text(), '{"mode": "off", "mine": true}')
+        self.assertEqual((d / "00 Start here.md").read_text(), "my note")
+
+    def test_numbering_off_uses_plain_folder(self):
+        self.init("--set", "learning.enabled=true", "--set", "organization.numbering=false")
+        call("apply", "learning", *self.v, home=self.home)
+        self.assertTrue((self.vault / "Alex's Brain" / "Learning" / "profile.json").exists())
+        self.assertFalse((self.vault / "Alex's Brain" / "07 Learning").exists())
+
+
 class Organization(Base):
     def test_not_chosen_is_manual_and_writes_nothing(self):
         call("init", *self.v, "--set", "owner_name=Alex", "--set", "skills.enabled=false", home=self.home)
