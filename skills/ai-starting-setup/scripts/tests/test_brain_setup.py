@@ -108,7 +108,7 @@ class Repair(Base):
         self.rules.write_text("# My own rules\n\n## Communication (mine)\nshort\n")
         st = self.status()
         self.assertEqual(st["rules"]["status"], "differs")
-        self.assertTrue(any("Thinking partner" in d for d in st["rules"]["details"]))
+        self.assertTrue(any("Advisor principles" in d for d in st["rules"]["details"]))
         call("apply", *self.v, "rules", home=self.home)
         self.assertIn("My own rules", self.rules.read_text())
 
@@ -119,7 +119,7 @@ class Repair(Base):
         prop = list((self.vault / "Alex's Brain/05 Inbox/setup proposals").rglob("01 Shared rules.md"))
         self.assertEqual(len(prop), 1)
         call("apply", *self.v, "rules", "--replace", home=self.home)
-        self.assertIn("## Thinking partner", self.rules.read_text())
+        self.assertIn("## Advisor principles", self.rules.read_text())
         trashed = list((self.vault / "98 Trash").rglob("01 Shared rules.md"))
         self.assertEqual(len(trashed), 1)
         self.assertEqual(trashed[0].read_text(), "# Mine\n")

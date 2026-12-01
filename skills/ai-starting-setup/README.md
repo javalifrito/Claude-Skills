@@ -21,7 +21,7 @@ Chat apps without a terminal (claude.ai, ChatGPT, Gemini app): upload `SKILL.md`
 | Part | What |
 |---|---|
 | Vault | `<Name>'s Brain/` (rules, resources, profile, knowledge, inbox, bridge, owner-only), `Projects/`, `98 Trash/` |
-| Rules for every LLM | Shared rules (answer style, thinking partner, token cost, model check, sync, findings, skills, safety), Autonomy and consent, Operating model (orchestrator, developer, reviewer), Model map, one rules file per tool |
+| Rules for every LLM | Shared rules (answer style, advisor principles, token cost, model check, sync, findings, skills, safety), Autonomy and consent, Operating model (orchestrator, developer, reviewer), Model map, one rules file per tool |
 | Three copies | Computer (master), private GitHub repo (sync every 5 min with a secret scan), Google Drive (hourly, 30 days of versions, 3 daily zips) |
 | Alerts | Health check writes `05 Inbox/HEALTH ALERT.md` when a job has a problem |
 | Skills | One copy in `~/.agents/skills`, linked into every tool |
