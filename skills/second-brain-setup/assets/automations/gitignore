@@ -1,0 +1,13 @@
+# second-brain-setup: never sync secrets, local state or OS clutter
+.obsidian/workspace*.json
+.DS_Store
+.trash/
+*.kdbx
+*.key
+*.pem
+.env*
+*.enc*
+__pycache__/
+*.pyc
+# Client projects live in their own private repos
+{{projects}}/*\[client\]/

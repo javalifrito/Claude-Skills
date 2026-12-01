@@ -1,0 +1,11 @@
+# gitleaks config for the vault: default rules plus known false positives.
+# Add a path only after checking that the file holds no real value.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Scanner sources that contain secret-shaped patterns, not secrets"
+paths = [
+  '''^\.githooks/pre-commit$''',
+  '''^\.gitleaks\.toml$''',
+]

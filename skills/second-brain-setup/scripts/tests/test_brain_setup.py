@@ -1,0 +1,213 @@
+"""Tests for brain_setup.py: fresh setup, idempotence, never overwrite, explain toggle, public safety.
+
+Run: python3 -m unittest discover -s skills/second-brain-setup/scripts/tests
+"""
+import contextlib
+import io
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import brain_setup as bs  # noqa: E402
+
+SKILL = HERE.parent.parent
+
+
+def call(*argv, home, osn="linux"):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = bs.main(list(argv), home=home, osn=osn)
+    return rc, out.getvalue()
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.home = self.root / "home"
+        (self.home / ".claude").mkdir(parents=True)
+        self.vault = self.root / "vault"
+        self.v = ["--vault", str(self.vault)]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def init(self, *extra):
+        return call("init", *self.v, "--set", "owner_name=Alex", "--set", "brain_folder=Alex's Brain",
+                    "--set", "llms=claude-code,codex", "--set", "skills.enabled=false", *extra, home=self.home)
+
+    def status(self):
+        rc, out = call("check", *self.v, "--json", home=self.home)
+        return {s["id"]: s for s in json.loads(out)["steps"]}
+
+
+class FreshSetup(Base):
+    def test_no_config_blocks_vault_steps(self):
+        st = self.status()
+        self.assertEqual(st["config"]["status"], "missing")
+        self.assertEqual(st["folders"]["status"], "blocked")
+        rc, _ = call("apply", *self.v, home=self.home)
+        self.assertEqual(rc, 3)  # apply refuses without a config
+        self.assertFalse(self.vault.exists())
+
+    def test_apply_creates_then_all_ok_and_rerun_changes_nothing(self):
+        self.init()
+        rc, out = call("apply", *self.v, home=self.home)
+        self.assertEqual(rc, 0)
+        brain = self.vault / "Alex's Brain"
+        for rel in ["01 LLM Rules/Shared rules.md", "01 LLM Rules/Autonomy and consent.md",
+                    "01 LLM Rules/CLAUDE/Claude rules.md", "01 LLM Rules/CHATGPT/ChatGPT rules.md",
+                    "06 Bridge/Change log.md", "04 Knowledge/Playbooks/Restore from backup.md"]:
+            self.assertTrue((brain / rel).exists(), rel)
+        self.assertFalse((brain / "01 LLM Rules/GEMINI").exists())  # gemini not chosen
+        self.assertTrue((self.vault / "Projects/01 Second Brain/91 Findings.md").exists())
+        self.assertTrue((self.vault / ".githooks/pre-commit").exists())
+        self.assertIn("second-brain:start", (self.home / ".claude/CLAUDE.md").read_text())
+        text = (brain / "01 LLM Rules/Autonomy and consent.md").read_text()
+        self.assertIn("Alex", text)
+        self.assertNotIn("{{", text)
+        st = self.status()
+        for sid in ["config", "folders", "rules", "knowledge", "trash", "git-local", "projects"]:
+            self.assertEqual(st[sid]["status"], "ok", (sid, st[sid]))
+        rc, out = call("apply", *self.v, home=self.home)
+        self.assertEqual(out.count("nothing to do"), len(bs.SAFE_DEFAULT), out)
+
+    def test_jobs_need_naming_and_off_is_respected(self):
+        self.init("--set", "backup.enabled=false")
+        rc, out = call("apply", *self.v, home=self.home)
+        self.assertNotIn("vault-sync.sh", out)  # default apply never schedules jobs
+        rc, out = call("apply", *self.v, "backup-job", home=self.home)
+        self.assertIn("off in your config", out)
+        self.assertFalse((self.home / "bin/vault_backup.py").exists())
+
+    def test_dry_run_changes_nothing(self):
+        self.init()
+        before = sorted(p for p in self.root.rglob("*"))
+        rc, out = call("apply", *self.v, "--dry-run", home=self.home)
+        self.assertIn("would create", out)
+        self.assertEqual(before, sorted(p for p in self.root.rglob("*")))
+
+
+class Repair(Base):
+    def setUp(self):
+        super().setUp()
+        self.init()
+        call("apply", *self.v, home=self.home)
+        self.rules = self.vault / "Alex's Brain/01 LLM Rules/Shared rules.md"
+
+    def test_differs_is_flagged_never_overwritten(self):
+        self.rules.write_text("# My own rules\n\n## Communication (mine)\nshort\n")
+        st = self.status()
+        self.assertEqual(st["rules"]["status"], "differs")
+        self.assertTrue(any("Thinking partner" in d for d in st["rules"]["details"]))
+        call("apply", *self.v, "rules", home=self.home)
+        self.assertIn("My own rules", self.rules.read_text())
+
+    def test_fix_writes_proposal_replace_trashes_old(self):
+        self.rules.write_text("# Mine\n")
+        call("apply", *self.v, "rules", "--fix", home=self.home)
+        self.assertEqual(self.rules.read_text(), "# Mine\n")
+        prop = list((self.vault / "Alex's Brain/05 Inbox/setup proposals").rglob("Shared rules.md"))
+        self.assertEqual(len(prop), 1)
+        call("apply", *self.v, "rules", "--replace", home=self.home)
+        self.assertIn("## Thinking partner", self.rules.read_text())
+        trashed = list((self.vault / "98 Trash").rglob("Shared rules.md"))
+        self.assertEqual(len(trashed), 1)
+        self.assertEqual(trashed[0].read_text(), "# Mine\n")
+        self.assertIn("Purge date", (trashed[0].parent / "README.txt").read_text())
+
+    def test_heading_notes_in_brackets_do_not_count(self):
+        t = self.rules.read_text().replace("## Bridge", "## Bridge (mother rule, owner 2026-11-30)")
+        self.rules.write_text(t)
+        self.assertEqual(self.status()["rules"]["status"], "ok")
+
+    def test_existing_tool_file_gets_pointer_only_with_fix(self):
+        f = self.home / ".claude/CLAUDE.md"
+        f.write_text("my settings\n")
+        self.assertEqual(self.status()["llm-wiring"]["status"], "differs")
+        call("apply", *self.v, "llm-wiring", home=self.home)
+        self.assertEqual(f.read_text(), "my settings\n")
+        call("apply", *self.v, "llm-wiring", "--fix", home=self.home)
+        t = f.read_text()
+        self.assertTrue(t.startswith("my settings\n") and "second-brain:start" in t)
+
+    def test_project_without_state_block_flagged(self):
+        p = self.vault / "Projects/02 Other"
+        p.mkdir(parents=True)
+        (p / "00 Start here.md").write_text("# Other\n")
+        st = self.status()["projects"]
+        self.assertEqual(st["status"], "differs")  # differs outranks missing
+        self.assertTrue(any("02 Other" in d for d in st["details"]))
+
+
+class Commands(Base):
+    def test_explain_toggle_and_guide(self):
+        self.init()
+        rc, out = call("guide", *self.v, "github", home=self.home)
+        self.assertIn("### Why", out)
+        self.assertIn("gh repo create", out)
+        call("explain", *self.v, "off", home=self.home)
+        rc, out = call("guide", *self.v, "github", home=self.home)
+        self.assertNotIn("### Why", out)
+        self.assertIn("gh repo create", out)
+        self.assertNotIn("{{", out)
+
+    def test_every_step_has_a_guide(self):
+        self.init()
+        for s in bs.STEPS:
+            rc, out = call("guide", *self.v, s.id, home=self.home)
+            self.assertIn("### Do", out, s.id)
+
+    def test_trash_report_never_deletes(self):
+        self.init()
+        old = self.vault / "98 Trash/2020-01-01"
+        old.mkdir(parents=True)
+        (old / "x.md").write_text("x")
+        rc, out = call("trash", *self.v, home=self.home)
+        self.assertIn("2020-01-01", out)
+        self.assertTrue((old / "x.md").exists())
+
+    def test_macos_jobs_use_app_wrapper_for_documents(self):
+        self.vault = self.home / "Documents" / "Vault"
+        self.v = ["--vault", str(self.vault)]
+        self.init()
+        rc, out = call("apply", *self.v, "sync-job", "--dry-run", home=self.home, osn="macos")
+        self.assertIn("VaultSync.app", out)
+        self.assertIn("LaunchAgents/com.secondbrain.vault-sync.plist", out)
+
+    def test_windows_prints_schtasks(self):
+        self.init()
+        rc, out = call("apply", *self.v, "sync-job", "--dry-run", home=self.home, osn="windows")
+        self.assertIn("schtasks /Create", out)
+
+
+class PublicSafety(unittest.TestCase):
+    """The skill lives in a public repo: no personal names, paths, emails or private repo names."""
+    BANNED = re.compile(r"javali|juan|frias|/Users/|@gmail|Madrid|finance.bot|Hostinger|kdbx-name", re.I)
+    ALLOWED = {"README.md"}  # names the public repo it is downloaded from
+
+    def test_no_personal_data(self):
+        hits = []
+        for p in SKILL.rglob("*"):
+            if p.is_file() and p.suffix != ".pyc" and p.name not in self.ALLOWED and "tests" not in p.parts:
+                for n, line in enumerate(p.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+                    if self.BANNED.search(line):
+                        hits.append("%s:%d" % (p.relative_to(SKILL), n))
+        self.assertEqual(hits, [])
+
+    def test_templates_have_no_unknown_tokens(self):
+        known = set(bs.Ctx(Path("/v"), Path("/h"), bs.merge(bs.DEFAULTS, {}), "linux").tokens()) | {
+            "label", "args", "seconds", "log"}
+        for p in (SKILL / "assets").rglob("*"):
+            if p.is_file():
+                for tok in re.findall(r"\{\{(\w+)\}\}", p.read_text(encoding="utf-8")):
+                    self.assertIn(tok, known, "%s uses {{%s}}" % (p.name, tok))
+
+
+if __name__ == "__main__":
+    unittest.main()

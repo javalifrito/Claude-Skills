@@ -1,0 +1,7 @@
+# Append-only logs: on a sync merge both sides' lines are kept (no conflict copies).
+"{{bridge}}/Change log.md" merge=union
+"{{bridge}}/Requests.md" merge=union
+"{{bridge}}/Backup log.md" merge=union
+"{{bridge}}/Findings.md" merge=union
+"{{brain}}/04 Knowledge/Lessons.md" merge=union
+"{{brain}}/04 Knowledge/Decisions log.md" merge=union

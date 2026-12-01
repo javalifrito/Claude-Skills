@@ -1,0 +1,30 @@
+# Config
+
+Stored in `<vault>/.second-brain/config.json` (synced with the vault; no secrets). Change any key with:
+```
+python3 scripts/brain_setup.py init --set <key>=<value>
+```
+Nested keys use dots (`github.user=alex`). Lists use commas (`llms=claude-code,codex`). `true`/`false` and numbers are read as such.
+
+| Key | Default | What it changes |
+|---|---|---|
+| `owner_name` | `Owner` | How the rules name you |
+| `vault_path` | `~/Documents/Obsidian Vault` | Where the vault is (remembered in `~/.second-brain/vault-path`) |
+| `brain_folder` | `My Brain` | Folder for rules and knowledge (the reference setup uses `<Name>'s Brain`) |
+| `projects_folder` | `Projects` | Folder for project work |
+| `trash_folder` | `98 Trash` | Dated trash at the vault root |
+| `first_project` | `01 Second Brain` | First project folder created by the `projects` step |
+| `explain` | `true` | Explanations in `guide` (also: `explain on` / `explain off`) |
+| `llms` | `claude-code,codex,antigravity` | Tools to wire up. Also: `claude-ai`, `chatgpt`, `gemini-cli`, `gemini-app`. Decides which rules files are created |
+| `github.enabled` | `true` | Private GitHub copy and the sync job |
+| `github.user`, `github.repo` | empty, `my-vault` | Your GitHub user and the vault repo name |
+| `backup.enabled` | `true` | Hourly Google Drive backup and the health check |
+| `backup.folder` | `Second-brain-backups/obsidian-vault` | Folder inside My Drive |
+| `backup.drive_root` | empty (found automatically) | Path of "My Drive" if it is somewhere unusual, or any synced folder on Linux |
+| `jobs.label_prefix` | `com.secondbrain` | Name prefix of the scheduled jobs |
+| `jobs.sync_minutes`, `jobs.backup_minutes` | `5`, `60` | How often the jobs run |
+| `jobs.bin_dir` | `~/bin` | Where the job scripts are installed |
+| `jobs.log_dir` | macOS `~/Library/Logs`, Linux `~/.local/state/second-brain`, Windows `~/AppData/Local/second-brain/logs` | Job logs |
+| `jobs.app_wrapper` | `auto` | macOS: wrap jobs in a tiny app when the vault is in a protected folder (`true`, `false`, `auto`) |
+| `skills.enabled` | `true` | Shared skills step |
+| `skills.repo_url`, `skills.local_path` | empty, `~/Projects/skills` | The skills repo to clone and where |

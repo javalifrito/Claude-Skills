@@ -4,6 +4,7 @@ Skills by [@javalifrito](https://github.com/javalifrito) for every LLM (Claude, 
 
 | Skill | What it does |
 |---|---|
+| [second-brain-setup](skills/second-brain-setup/) | Sets up, checks or repairs a second brain every LLM shares: Obsidian vault, shared rules, private GitHub copy, Google Drive backup, health alerts, shared skills. Newbie-friendly, step by step, never overwrites. |
 | [skill-security-audit](skills/skill-security-audit/) | Audits any shared skill, plugin, MCP server or hook before you install it. Returns APPROVE / APPROVE WITH CONDITIONS / REJECT. |
 
 ## Install a skill

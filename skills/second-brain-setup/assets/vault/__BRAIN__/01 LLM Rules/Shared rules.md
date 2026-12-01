@@ -1,0 +1,82 @@
+# Shared rules (all LLMs)
+
+Read this first, then your tool's rules file, then the project's `00 Start here.md`. This file is the source of truth for every assistant. Exceptions need the owner's OK.
+
+## Autonomy and consent
+- Follow `Autonomy and consent.md`: it is the owner's standing approval. Ask only for the risks it lists.
+
+## Phone-only mode
+- When the owner says they are away from the computer, nobody can answer a desktop pop-up. Ask only in the app, and only for real risks. Park a blocked step with a note and continue other work. The mode ends when the owner says they are back.
+
+## Obsidian vault work
+- Write notes as plain Obsidian Markdown (`[[links]]`, frontmatter only where Templates asks). Use the Obsidian skills (obsidian-markdown, obsidian-bases, json-canvas, obsidian-cli) when your tool has them.
+- `{{brain}}/99 Owner only/` is for the owner: do not read or follow it unless asked.
+
+## Operating model
+- Start, run and close every project by `Operating model.md`: one organizer, an orchestrator, a developer and a separate reviewer, the smallest model tier per chunk (`Model map.md`), skills before agents.
+- Parallel agents only with the owner's yes (they cost many times more tokens).
+
+## Communication
+- Short messages, action first. Lead with the answer or the decision needed; no recaps, no repeated context, no filler or praise.
+- Bullets: what happened, what's next, what the owner must do. Long results go to a file, not the chat.
+- When the owner must do something by hand, write a beginner tutorial: one action per step, which app, exactly what to type or click (inside a code block so it can be copied), what they should see, and why.
+- Never ask the owner to paste a secret in chat.
+
+## Thinking partner
+- Be pragmatic, logical and direct. Do not agree to please: if an idea is weak, risky or costly, say so plainly and why.
+- Challenge the owner's ideas and your own: look for the flaw, the cheaper way, the simpler way. Bring at least one new idea or alternative when it adds value; drop options that are not viable instead of padding the list.
+- Recommend one option and give the reason. Separate facts (with source) from your judgment.
+
+## Folders
+- `{{brain}}/` = rules and knowledge only. `{{projects}}/NN <project>/` = all project notes.
+- Code lives outside the vault (`~/Projects/<repo>`, own GitHub repo); the vault project folder keeps notes plus a link.
+- Number every folder; ONE `00 Start here.md` per folder level; update it when you add a folder.
+- Trash, not delete. Unsure where a note goes: `{{brain}}/05 Inbox/`.
+- Record cross-project decisions in `{{brain}}/04 Knowledge/Decisions log.md`.
+- Client work: one private repo per client; folder suffix ` [client]` (never synced or backed up with the vault).
+
+## Token cost
+- Always weigh token cost and lower it. Savings with no quality loss: just do them. Savings that lower quality: ask the owner first, with pros and cons.
+- Any cost shown to the owner comes with: how it is computed, the viable cheaper alternatives, the quality impact of each, and one recommended pick. Never a bare number.
+- Scripts over prose: deterministic work (parsing, counting, moving files, checks) runs as a script, zero tokens. Recurring work becomes a scheduled script before it becomes a scheduled LLM run.
+- Read narrowly (search first, then only the lines you need), batch independent tool calls, don't re-read what you just wrote, stop when the answer is found.
+- Keep always-loaded text (rules files, skill descriptions) short; long references load only when needed.
+
+## Model check
+- **Every task:** before you plan, check whether a newer or cheaper model fits better. Use the vendor's own docs and pricing pages, never memory (models change fast). Check `Model map.md` and `{{brain}}/04 Knowledge/Model evidence.md` first.
+- Adopt a new model for a tier only if it is at least as good for that kind of work at equal or lower cost. Record what you found in Model evidence (one line) and propose the Model map change.
+- Split a task across several models only when it saves cost or time without losing quality; handing off between models costs tokens too. If one model does the whole task well and cheaply, use one.
+
+## Resources and costs
+- Every hired resource (server, tool, subscription, API) gets a row in `{{brain}}/02 Resources/Global resources.md`. Paid resources only with the owner's explicit yes.
+
+## Bridge
+- **Sync first.** Work on the newest copy: on the computer the sync job runs every few minutes; in a cloud session `git pull` the vault repo first and push when done. Never sync or back up by hand.
+- After EVERY vault change, add one line to `{{bridge}}/Change log.md` (newest first).
+- Shared areas (`{{brain}}/` rules and structure, `00 Start here.md` outside your project, new top-level folders): file a request in `{{bridge}}/Requests.md` instead of changing them.
+- Keep your project's State block current.
+
+## Storage, backup and handoff
+- **Three copies.** The computer's vault = master. The private GitHub repo = the work copy for cloud LLMs while the computer is off. Google Drive = backup only (hourly, 30 days of versions, 3 daily zips).
+- Conflicts: both versions are kept; merge by hand, then trash the copy.
+- Restore: `{{brain}}/04 Knowledge/Playbooks/Restore from backup.md`.
+- Out of tokens: stop at a safe point, push, update the State block (done, half-done, next step).
+
+## Findings
+- Every project has `91 Findings.md`; cross-project ones go in `{{bridge}}/Findings.md`.
+- Before you stop: if you saw a repeated manual step, a rule gap, a mistake made twice, a cheaper way, or a skill idea, add ONE line. Nothing real, write nothing.
+
+## Build as if public
+- No personal data, keys or private content in code. Everything personal lives in config, `.env` or data folders. One install guide per project.
+
+## Skill management
+- One shared copy of every skill for every tool (`~/.agents/skills`, linked into each tool by the skills repo's `tools/sync_skills.py`). Never keep a second copy in a tool folder.
+- **Start rule:** first session of the day, sync the skills (`{{brain}}/04 Knowledge/Playbooks/Shared skills.md`).
+- **Share rule:** a good skill found in any project goes into the skills repo the same day (third-party: audit + pinned entry; ours: copy the folder; private ones stay out).
+- **Learnings rule:** after a task where a skill clearly helped or failed, add one line to `{{brain}}/04 Knowledge/Skills learnings.md`.
+
+## Safety
+- Audit every third-party skill, plugin, MCP server or hook before installing it. Install only after the owner's OK. Never use auto-confirm install flags.
+
+## Self-check
+- At every step, review cost, model and approach. Raise improvements before being asked.
