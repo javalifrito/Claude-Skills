@@ -1,0 +1,37 @@
+{
+  "_doc": "One copy of every skill for every LLM. Read by tools/sync_skills.py. See SHARING.md.",
+  "hub": "~/.agents/skills",
+  "vendor_dir": "~/.agents/vendor",
+  "targets": [
+    {"tool": "Claude Code", "dir": "~/.claude/skills", "when": "~/.claude"},
+    {"tool": "Antigravity", "dir": "~/.gemini/config/skills", "when": "~/.gemini/config"},
+    {"tool": "Gemini CLI", "dir": "~/.gemini/skills", "when": "~/.gemini/settings.json"}
+  ],
+  "_targets_note": "Codex reads the hub (~/.agents/skills) directly, so it needs no target.",
+  "sources": [
+    {
+      "name": "superpowers",
+      "repo": "https://github.com/obra/superpowers",
+      "ref": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "path": "skills",
+      "license": "MIT",
+      "audit": "APPROVE WITH CONDITIONS 2026-12-01"
+    },
+    {
+      "name": "impeccable",
+      "repo": "https://github.com/pbakaus/impeccable",
+      "ref": "5b00d74e3b1cf63755ddba87c59fc85b0b6eed43",
+      "path": "plugin/skills/impeccable",
+      "license": "Apache-2.0",
+      "audit": "APPROVE WITH CONDITIONS 2026-12-01"
+    },
+    {
+      "name": "task-observer",
+      "repo": "https://github.com/rebelytics/one-skill-to-rule-them-all",
+      "ref": "48a5ee904be716bdee89d26af64917e663a5f172",
+      "path": "skills/task-observer",
+      "license": "CC-BY-4.0",
+      "audit": "APPROVE WITH CONDITIONS 2026-12-01"
+    }
+  ]
+}

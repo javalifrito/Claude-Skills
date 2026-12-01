@@ -8,6 +8,9 @@ Skills by [@javalifrito](https://github.com/javalifrito) for every LLM (Claude, 
 
 ## Install a skill
 
+**All tools, one copy (Mac):** `python3 tools/sync_skills.py`. See [SHARING.md](SHARING.md).
+
+
 Each skill works on both the Mac and the phone from the same files.
 
 - **Claude Code (Mac/PC):** copy the skill's folder into `~/.claude/skills/`, so you have `~/.claude/skills/<skill-name>/SKILL.md`. Start it with `/<skill-name>` or just ask.
