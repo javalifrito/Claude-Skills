@@ -47,6 +47,29 @@
       "path": "skills/task-observer",
       "license": "CC-BY-4.0",
       "audit": "APPROVE WITH CONDITIONS 2026-12-01"
+    },
+    {
+      "name": "obsidian",
+      "repo": "https://github.com/obsidianmd/obsidian-skills",
+      "ref": "9c9560a870fd490b0e1a847f2c8401a50e2d931d",
+      "path": "plugins/obsidian/skills",
+      "audit": "Reviewed pinned skill files 2026-12-01"
+    },
+    {
+      "name": "vercel-composition-patterns",
+      "repo": "https://github.com/vercel-labs/agent-skills",
+      "ref": "063bee94c3f4df8453406c830b0a7df0f2860278",
+      "path": "skills/composition-patterns",
+      "audit": "Reviewed pinned skill files 2026-12-01",
+      "skill_name": "vercel-composition-patterns"
+    },
+    {
+      "name": "vercel-react-view-transitions",
+      "repo": "https://github.com/vercel-labs/agent-skills",
+      "ref": "063bee94c3f4df8453406c830b0a7df0f2860278",
+      "path": "skills/react-view-transitions",
+      "audit": "Reviewed pinned skill files 2026-12-01",
+      "skill_name": "vercel-react-view-transitions"
     }
   ]
 }
