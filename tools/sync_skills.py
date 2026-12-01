@@ -120,6 +120,12 @@ def collect(cfg: dict, vendor: Path, fetch: bool, dry: bool, log: List[str]) -> 
         found = skills_in(dest / src.get("path", "."))
         if not found:
             log.append("WARN    no skills found yet for {} (run without --no-fetch)".format(src["name"]))
+        if "skill_name" in src:
+            if len(found) != 1 or not (dest / src["path"] / "SKILL.md").is_file():
+                if dry and not found:
+                    continue
+                raise SystemExit("skill_name requires a single skill directory")
+            found = {src["skill_name"]: next(iter(found.values()))}
         add(found, src["name"])
     return skills
 
@@ -214,6 +220,9 @@ def run(argv: Optional[List[str]] = None, home: Optional[Path] = None,
             log.append("absent  {} ({} not found)".format(t["tool"], t.get("when")))
             continue
         for name in sorted(skills):
+            if name in t.get("preserve_local", []) and (tdir / name).is_dir() and not (tdir / name).is_symlink():
+                log.append("SKIP    {} (retained local variant)".format(tdir / name))
+                continue
             link(tdir / name, hub / name, args.adopt, trash, args.dry_run, log)
         prune(tdir, skills, [hub], args.dry_run, log)
         log.extend(local_only(tdir, skills))
