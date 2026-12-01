@@ -1247,7 +1247,7 @@ def main(argv: Optional[List[str]] = None, home: Optional[Path] = None, osn: Opt
     ap.add_argument("--fix", action="store_true", help="apply: also add missing lines/sections (proposal files for notes)")
     ap.add_argument("--replace", action="store_true", help="apply: replace differing notes (old copy to trash)")
     ap.add_argument("--json", action="store_true")
-    a = ap.parse_args(argv)
+    a = ap.parse_intermixed_args(argv)  # 3.9-3.12: positional steps may follow --vault
     home = home or Path.home()
     vault = find_vault(a.vault, home)
     cfg, has_cfg = load_cfg(vault)
