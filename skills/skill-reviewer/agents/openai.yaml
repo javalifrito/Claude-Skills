@@ -1,0 +1,5 @@
+interface:
+  display_name: "Skill Reviewer"
+  short_description: "Audit, inventory, share and review agent skills"
+policy:
+  allow_implicit_invocation: false

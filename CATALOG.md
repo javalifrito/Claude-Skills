@@ -12,6 +12,7 @@ Tools: CL = Claude (Code + claude.ai), CX = Codex/ChatGPT, AG = Antigravity / Ge
 | Skill | Use when (one line) | Tools | Scope | Source + pin | Audit | Status |
 |---|---|---|---|---|---|---|
 | skill-security-audit (becoming `skill-guard`) | Before installing or enabling any skill, plugin, MCP server or hook | CL CX AG | global | this repo `skills/skill-security-audit/` | own | v1.1 |
+| skill-reviewer | Before installing a third-party skill (audit), when inventorying a tool's skills, sharing a skill to this repo, or reviewing our own skill before merge | CL CX AG | global | this repo `skills/skill-reviewer/` | own | v1.0 |
 | ai-starting-setup | Set up, check or repair a multi-LLM Obsidian second brain (rules, GitHub sync, Drive backup, alerts, shared skills), step by step | CL CX AG + any AGENTS.md tool | explicit | this repo `skills/ai-starting-setup/` | own | v1.0 |
 | learning-on-the-go | Optional tutor: when the owner's learning mode is on, explain new concepts in short cards, skip what they know, quick quiz (zero-token script) | CL CX AG + any AGENTS.md tool | explicit | this repo `skills/learning-on-the-go/` | own | v0.1 (MVP) |
 | obsidian-markdown, obsidian-bases, json-canvas | Writing or editing Obsidian vault notes, bases or canvases | CL CX AG | global (shared) | [obsidianmd/obsidian-skills](https://github.com/obsidianmd/obsidian-skills) `9c9560a` (v1.2.3) | APPROVE 2026-12-01: MIT, official obsidianmd org; pure Markdown/references, scanner hits were false positives | shared via `shared-skills.json` |
