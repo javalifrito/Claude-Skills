@@ -16,10 +16,10 @@ At the start of **every new project** (and when a project's work changes kind), 
 4. Ask once. Later changes come only from the owner; record them with a new date.
 
 Menu (tick per project):
-- [ ] Merge my own PRs when checks pass (already granted by section 1; listed so the owner sees it)
+- [x] Always on, section 1 (pre-ticked, not part of the choice): merge my own PRs when checks pass; create, rename and move files inside the project
 - [ ] Create repositories (private by default) and attach them to the project
 - [ ] Rename repositories
-- [ ] Rename or move files and folders (inside the project; vault-wide renames only with `rename_layout.py`)
+- [ ] Rename or move files and folders vault-wide or across projects (with `rename_layout.py`)
 - [ ] Create, rename or close issues, labels, milestones and release tags
 - [ ] Publish a release or zip download (public: counts as exposure, section 2.5)
 - [ ] Install, update or remove skills after a `skill-reviewer` audit

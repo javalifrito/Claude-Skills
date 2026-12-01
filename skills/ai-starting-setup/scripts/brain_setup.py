@@ -65,14 +65,13 @@ DEFAULTS: Dict = {
     "organization": {"choice": "", "numbering": True, "custom": ""},
     "admin_project": {"name": "Brain & System Admin", "main_llm": ""},
     # What agents may do on the owner's behalf (ids in DELEGATIONS). "asked" = date the owner answered ("" = not asked yet).
-    "delegations": {"default": ["merge-own-prs"], "other": "", "asked": ""},
+    "delegations": {"default": [], "other": "", "asked": ""},
 }
 
 DELEGATIONS = [  # (id, checklist label, one-line risk)
-    ("merge-own-prs", "Merge my own PRs when checks pass", "low: reversible by a revert; checks must be green"),
     ("create-repos", "Create repositories (private)", "low: private and deletable; a public repo is a separate ask"),
     ("rename-repos", "Rename repositories", "medium: links, clones and CI paths break until updated"),
-    ("rename-files", "Rename or move files and folders", "medium: references can break; use the rename tool and git"),
+    ("rename-files", "Rename or move files and folders vault-wide or across projects (rename_layout.py)", "medium: references can break; use the rename tool and git"),
     ("issues-releases", "Issues, labels, milestones, release tags", "low: visible to collaborators, easy to undo"),
     ("publish-releases", "Publish releases or zips", "high: public exposure, hard to take back"),
     ("install-skills", "Install/update skills after skill-reviewer audit", "medium: new code runs on your machine; the audit comes first"),
@@ -81,6 +80,14 @@ DELEGATIONS = [  # (id, checklist label, one-line risk)
     ("send-outside", "Send outside the project", "high: messages and posts cannot be unsent; name to whom"),
 ]
 DELEGATION_IDS = [d[0] for d in DELEGATIONS]
+LEGACY_DELEGATION_IDS = ["merge-own-prs"]  # accepted in old configs, ignored (always on, section 1)
+ALWAYS_ON = ["Merge my own PRs when checks pass", "Create, rename and move files inside the project"]  # granted by section 1
+
+
+def ticked_ids(cfg: Dict) -> List[str]:
+    """Selected ids in menu order; unknown and legacy ids are not part of the choice."""
+    on = set(cfg["delegations"].get("default") or [])
+    return [i for i in DELEGATION_IDS if i in on]
 
 LLM_WIRING = {  # tool -> (always-on rules file, folder that proves the tool is installed)
     "claude-code": ("~/.claude/CLAUDE.md", "~/.claude"),
@@ -161,18 +168,21 @@ class Ctx:
 
     def delegations_block(self) -> str:
         d = self.cfg["delegations"]
-        on = set(d.get("default") or [])
+        on = set(ticked_ids(self.cfg))
         asked = d.get("asked") or "not asked yet"
-        llm = self.cfg["admin_project"].get("main_llm") or "an LLM"
+        llm = self.cfg["admin_project"].get("main_llm") or "the setup assistant"
         lines = ["## Delegations (what agents may do on my behalf)",
-                 "Asked: %s by %s. Unticked items stay \"ask first\"; rule: 02 Autonomy and consent, section 1b." % (asked, llm)]
-        lines += ["- [%s] %s" % ("x" if i in on else " ", label) for i, label, _ in DELEGATIONS]
+                 "Asked: %s by %s. Rule: 02 Autonomy and consent, section 1b." % (asked, llm)]
+        lines += ["- [x] %s (always on, section 1)" % a for a in ALWAYS_ON]
+        lines += ["- [%s] %s (%s)" % ("x" if i in on else " ", label, i) for i, label, _ in DELEGATIONS]
         lines.append("- Other: %s" % (d.get("other") or "none"))
+        lines.append("Unticked items stay ask-first. Always-on items come from section 1.")
         return "\n".join(lines)
 
     def delegation_menu(self) -> str:
-        on = set(self.cfg["delegations"].get("default") or [])
-        return "\n".join("- [%s] `%s` %s (%s)" % ("x" if i in on else " ", i, label, risk) for i, label, risk in DELEGATIONS)
+        on = set(ticked_ids(self.cfg))
+        always = ["- [x] %s (always on, section 1: not part of the choice)" % a for a in ALWAYS_ON]
+        return "\n".join(always + ["- [%s] `%s` %s (%s)" % ("x" if i in on else " ", i, label, risk) for i, label, risk in DELEGATIONS])
 
     @property
     def numbered(self) -> bool:
@@ -343,10 +353,10 @@ def worst(results: List[R]) -> R:
     return st, det
 
 
-def trash_old(ctx: Ctx, path: Path, dry: bool, log: List[str]) -> None:
+def trash_old(ctx: Ctx, path: Path, dry: bool, log: List[str], copy: bool = False) -> None:
     day = dt.date.today().isoformat()
     dest = ctx.vault / ctx.cfg["trash_folder"] / day
-    log.append("trash %s -> %s/" % (path.name, dest.relative_to(ctx.vault)))
+    log.append("%s %s -> %s/" % ("trash copy of" if copy else "trash", path.name, dest.relative_to(ctx.vault)))
     if dry:
         return
     dest.mkdir(parents=True, exist_ok=True)
@@ -359,7 +369,7 @@ def trash_old(ctx: Ctx, path: Path, dry: bool, log: List[str]) -> None:
     while target.exists():
         target = dest / ("%s (%d)%s" % (path.stem, n, path.suffix))
         n += 1
-    shutil.move(str(path), str(target))
+    (shutil.copy2 if copy else shutil.move)(str(path), str(target))
 
 
 def write_new(dst: Path, text: str, dry: bool, log: List[str], mode: Optional[int] = None) -> None:
@@ -455,17 +465,49 @@ def first_project_start(ctx: Ctx) -> Path:
     return ctx.vault / ctx.cfg["projects_folder"] / ctx.cfg["first_project"] / "00 Start here.md"
 
 
+def delegations_section(text: str) -> Optional[Tuple[int, int]]:
+    """Line range [start, end) of the '## Delegations' section (fences respected), or None."""
+    lines, fenced, start = text.splitlines(), False, None
+    for n, l in enumerate(lines):
+        if l.startswith("```"):
+            fenced = not fenced
+        elif l.startswith("## ") and not fenced:
+            if start is not None:
+                return start, n
+            if norm(l) == "delegations":
+                start = n
+    return (start, len(lines)) if start is not None else None
+
+
+def block_ids(text: str) -> List[str]:
+    rng = delegations_section(text)
+    if not rng:
+        return []
+    out = []
+    for l in text.splitlines()[rng[0]:rng[1]]:
+        m = re.match(r"- \[[xX]\] .*\(([a-z-]+)\)\s*$", l)
+        if m and m.group(1) in DELEGATION_IDS:
+            out.append(m.group(1))
+    return out
+
+
 def s_delegations(ctx: Ctx) -> R:
     d = ctx.cfg["delegations"]
-    bad = [i for i in (d.get("default") or []) if i not in DELEGATION_IDS]
+    bad = [i for i in (d.get("default") or []) if i not in DELEGATION_IDS + LEGACY_DELEGATION_IDS]
     if bad:
         return "manual", ["unknown delegation id(s): %s (allowed: %s)" % (", ".join(bad), ", ".join(DELEGATION_IDS))]
     if not d.get("asked"):
         return "manual", ["not asked yet: ask the user which actions you may do on their behalf (guide delegations), "
-                          "then init --set delegations.default=<ids>"]
+                          "then init --set delegations.default=<ids> (or =none)"]
     f = first_project_start(ctx)
-    if f.exists() and "delegations" not in [norm(h) for h in headings(f.read_text(encoding="utf-8", errors="ignore"))]:
+    if not f.exists():
+        return "missing", [str(f.relative_to(ctx.vault))]
+    text = f.read_text(encoding="utf-8", errors="ignore")
+    if delegations_section(text) is None:
         return "differs", ["%s has no '## Delegations' block (apply delegations --fix writes a proposal)" % f.relative_to(ctx.vault)]
+    if sorted(block_ids(text)) != sorted(ticked_ids(ctx.cfg)):
+        return "differs", ["%s: Delegations block ticks [%s], config says [%s] (apply delegations --fix proposes, --replace updates)"
+                           % (f.relative_to(ctx.vault), ", ".join(block_ids(text)), ", ".join(ticked_ids(ctx.cfg)))]
     return "ok", []
 
 
@@ -478,11 +520,26 @@ def a_delegations(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str])
     if not f.exists():
         write_new(f, ctx.render((SKILL / "assets" / "project" / "00 Start here.md").read_text(encoding="utf-8")), dry, log)
         return
-    if "delegations" in [norm(h) for h in headings(f.read_text(encoding="utf-8", errors="ignore"))]:
+    text = f.read_text(encoding="utf-8", errors="ignore")
+    rng = delegations_section(text)
+    if rng and sorted(block_ids(text)) == sorted(ticked_ids(ctx.cfg)):
         return
-    log.append("keep %s: no Delegations block, never overwritten" % f.name)
+    block = ctx.delegations_block()
+    if rng:
+        lines = text.splitlines()
+        tail = lines[rng[1]:]
+        new = "\n".join(lines[:rng[0]] + block.splitlines() + ([""] if tail else []) + tail) + "\n"
+    else:
+        new = text.rstrip() + "\n\n" + block + "\n"
+    if replace:
+        trash_old(ctx, f, dry, log, copy=True)
+        log.append("%s the Delegations block in %s" % ("replace" if rng else "add", f.name))
+        if not dry:
+            f.write_text(new, encoding="utf-8")
+        return
+    log.append("keep %s: Delegations block %s, never overwritten (--replace updates it)" % (f.name, "differs" if rng else "missing"))
     if fix:
-        propose(ctx, f, f.read_text(encoding="utf-8", errors="ignore").rstrip() + "\n\n" + ctx.delegations_block() + "\n", dry, log)
+        propose(ctx, f, new, dry, log)
 
 
 def s_admin(ctx: Ctx) -> R:
@@ -1228,7 +1285,7 @@ def parse_set(items: List[str], cfg: Dict) -> Dict:
         elif v.isdigit():
             val = int(v)
         elif k in ("llms", "delegations.default"):
-            val = [x.strip() for x in v.split(",") if x.strip()]
+            val = [x.strip() for x in v.split(",") if x.strip() and x.strip().lower() != "none"]
         node = cfg
         parts = k.split(".")
         for p in parts[:-1]:
@@ -1257,7 +1314,7 @@ def main(argv: Optional[List[str]] = None, home: Optional[Path] = None, osn: Opt
         f = vault / ".second-brain" / "config.json"
         cur = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
         new = parse_set(a.set, cur)
-        if any(x.startswith(("delegations.default=", "delegations.other=")) for x in a.set) and not any(
+        if any(x.startswith("delegations.default=") for x in a.set) and not any(
                 x.startswith("delegations.asked=") for x in a.set):
             new.setdefault("delegations", {})["asked"] = dt.date.today().isoformat()
         new.setdefault("vault_path", str(vault))

@@ -55,20 +55,23 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
   New-Item -ItemType Directory -Path $tmp | Out-Null
   $zip = Join-Path $tmp 'full.zip'
   $sums = Join-Path $tmp 'SHA256SUMS.txt'
-  Invoke-WebRequest -Uri "$base/javali-skills-full.zip" -OutFile $zip
-  Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile $sums
-  $want = $null
-  foreach ($line in Get-Content $sums) {
-    $parts = $line -split '\s+'
-    if ($parts.Count -ge 2 -and $parts[1] -eq 'javali-skills-full.zip') { $want = $parts[0].ToLower() }
+  try {
+    Invoke-WebRequest -Uri "$base/javali-skills-full.zip" -OutFile $zip
+    Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile $sums
+    $want = $null
+    foreach ($line in Get-Content $sums) {
+      $parts = $line -split '\s+'
+      if ($parts.Count -ge 2 -and $parts[1] -eq 'javali-skills-full.zip') { $want = $parts[0].ToLower() }
+    }
+    if (-not $want) { throw 'javali-skills-full.zip is not listed in SHA256SUMS.txt.' }
+    $got = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLower()
+    if ($want -ne $got) { throw "checksum mismatch (expected $want, got $got). Nothing was unpacked." }
+    Write-Host "Checksum OK ($got)"
+    New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+    Expand-Archive -Path $zip -DestinationPath $Dir
+  } finally {
+    Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
   }
-  if (-not $want) { throw 'javali-skills-full.zip is not listed in SHA256SUMS.txt.' }
-  $got = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLower()
-  if ($want -ne $got) { throw "checksum mismatch (expected $want, got $got). Nothing was unpacked." }
-  Write-Host "Checksum OK ($got)"
-  New-Item -ItemType Directory -Force -Path $Dir | Out-Null
-  Expand-Archive -Path $zip -DestinationPath $Dir
-  Remove-Item -Recurse -Force $tmp
 }
 
 $Sync = Join-Path $Dir 'tools\sync_skills.py'

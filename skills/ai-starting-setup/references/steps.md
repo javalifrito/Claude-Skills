@@ -71,14 +71,14 @@ Later changes: run `init` again and `apply organization --replace` (the old note
 ### Why
 Agents work faster when they know in advance what they may do for you, and safer when anything you did not tick stays "ask first". This step asks once, at the start of a project, which actions your main LLM and its agents may do on your behalf, and saves the answer in the project so every LLM follows it.
 ### Do
-1. Tailor the menu: keep the items this project will likely need, add what you foresee, drop what it will never need. Menu with the current recommendation pre-ticked:
+1. Tailor the menu: keep the items this project will likely need, add what you foresee, drop what it will never need. Items marked always on come from consent section 1: they are pre-ticked and not part of the choice. Menu with the current recommendation pre-ticked:
 {{delegation_menu}}
 2. Show it as one checklist. If your platform has a multi-select or decision card, use that. Otherwise show `[ ]` boxes the user edits, or numbered options to reply with. Pre-tick your recommendation, keep one line of risk per item, and ask once. For spending and sending, also ask the cap or the recipients.
-3. Save the answer (ids from the menu; any extra wishes as free text; this also records today's date as the answer date):
+3. Save the answer (ids from the menu; any extra wishes as free text; `none` means nothing extra; only `delegations.default` records today's date as the answer date, `delegations.other` alone does not):
 ```
-{{setup}} init --set delegations.default=merge-own-prs,create-repos --set delegations.other="<free text>"
+{{setup}} init --set delegations.default=create-repos,rename-repos --set delegations.other="<free text>"
 ```
-4. Write the block into the first project's `00 Start here.md` (only if the file has none; an existing file is never overwritten, `--fix` writes a proposal to the Inbox):
+4. Write the block into the first project's `00 Start here.md` (only if the file has none; an existing file is never overwritten, `--fix` writes a proposal to the Inbox, `--replace` updates the block after copying the old file to trash):
 ```
 {{setup}} apply delegations
 ```

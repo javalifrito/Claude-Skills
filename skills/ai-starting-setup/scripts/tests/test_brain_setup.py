@@ -285,11 +285,13 @@ class Delegations(Base):
     def test_manual_by_default_then_init_sets_ok(self):
         self.init()
         self.assertEqual(self.status()["delegations"]["status"], "manual")
-        call("init", *self.v, "--set", "delegations.default=merge-own-prs,create-repos", home=self.home)
+        call("init", *self.v, "--set", "delegations.default=create-repos,rename-files", home=self.home)
+        self.assertEqual(self.status()["delegations"]["status"], "missing")
+        call("apply", "delegations", *self.v, home=self.home)
         st = self.status()["delegations"]
         self.assertEqual(st["status"], "ok")
         cfg = json.loads((self.vault / ".second-brain/config.json").read_text())
-        self.assertEqual(cfg["delegations"]["default"], ["merge-own-prs", "create-repos"])
+        self.assertEqual(cfg["delegations"]["default"], ["create-repos", "rename-files"])
         self.assertTrue(cfg["delegations"]["asked"])
 
     def test_unknown_id_is_manual(self):
@@ -297,21 +299,23 @@ class Delegations(Base):
         self.assertEqual(self.status()["delegations"]["status"], "manual")
 
     def test_apply_writes_block_once_and_never_overwrites(self):
-        self.init("--set", "delegations.default=merge-own-prs,rename-repos")
+        self.init("--set", "delegations.default=rename-repos")
         rc, out = call("apply", "delegations", *self.v, home=self.home)
         f = self.vault / "Projects/01 Second Brain/00 Start here.md"
         text = f.read_text()
         self.assertIn("## Delegations", text)
-        self.assertIn("- [x] Merge my own PRs", text)
-        self.assertIn("- [x] Rename repositories", text)
-        self.assertIn("- [ ] Create repositories", text)
+        self.assertIn("- [x] Merge my own PRs when checks pass (always on, section 1)", text)
+        self.assertIn("- [x] Rename repositories (rename-repos)", text)
+        self.assertIn("Unticked items stay ask-first. Always-on items come from section 1.", text)
+        self.assertIn("by the setup assistant", text)
+        self.assertIn("- [ ] Create repositories (private) (create-repos)", text)
         f.write_text(text + "\nmy edit\n")
         call("apply", "delegations", "--fix", "--replace", *self.v, home=self.home)
         self.assertEqual(f.read_text(), text + "\nmy edit\n")
         self.assertEqual(f.read_text().count("## Delegations"), 1)
 
     def test_existing_start_without_block_differs_with_proposal(self):
-        self.init("--set", "delegations.default=merge-own-prs")
+        self.init("--set", "delegations.default=create-repos")
         f = self.vault / "Projects/01 Second Brain/00 Start here.md"
         f.parent.mkdir(parents=True)
         f.write_text("# Mine\n")
@@ -327,7 +331,55 @@ class Delegations(Base):
         rc, out = call("guide", "delegations", *self.v, home=self.home)
         for i in bs.DELEGATION_IDS:
             self.assertIn("`%s`" % i, out)
-        self.assertIn("[x] `merge-own-prs`", out)
+        self.assertNotIn("`merge-own-prs`", out)
+        self.assertIn("always on, section 1", out)
+
+    def cfg(self):
+        return json.loads((self.vault / ".second-brain/config.json").read_text())
+
+    def test_default_empty_and_other_alone_not_asked(self):
+        self.init("--set", "delegations.other=only this")
+        c = self.cfg()["delegations"]
+        self.assertFalse(c.get("asked"))
+        self.assertEqual(self.status()["delegations"]["status"], "manual")
+        self.assertEqual(bs.DEFAULTS["delegations"]["default"], [])
+
+    def test_none_means_nothing_extra_and_asked(self):
+        self.init("--set", "delegations.default=none")
+        c = self.cfg()["delegations"]
+        self.assertEqual(c["default"], [])
+        self.assertTrue(c["asked"])
+
+    def test_check_missing_then_ok_then_differs_on_id_change(self):
+        self.init("--set", "delegations.default=create-repos")
+        self.assertEqual(self.status()["delegations"]["status"], "missing")
+        call("apply", "delegations", *self.v, home=self.home)
+        self.assertEqual(self.status()["delegations"]["status"], "ok")
+        call("init", *self.v, "--set", "delegations.default=create-repos,rename-repos", home=self.home)
+        self.assertEqual(self.status()["delegations"]["status"], "differs")
+
+    def test_legacy_merge_own_prs_ignored(self):
+        self.init("--set", "delegations.default=merge-own-prs,create-repos")
+        call("apply", "delegations", *self.v, home=self.home)
+        f = self.vault / "Projects/01 Second Brain/00 Start here.md"
+        self.assertNotIn("(merge-own-prs)", f.read_text())
+        self.assertEqual(self.status()["delegations"]["status"], "ok")
+
+    def test_replace_updates_block_and_trashes_copy(self):
+        self.init("--set", "delegations.default=create-repos")
+        call("apply", "delegations", *self.v, home=self.home)
+        f = self.vault / "Projects/01 Second Brain/00 Start here.md"
+        f.write_text(f.read_text() + "\n## Mine\nkeep me\n")
+        call("init", *self.v, "--set", "delegations.default=rename-repos", home=self.home)
+        call("apply", "delegations", "--replace", *self.v, home=self.home)
+        t = f.read_text()
+        self.assertIn("- [x] Rename repositories (rename-repos)", t)
+        self.assertIn("- [ ] Create repositories (private) (create-repos)", t)
+        self.assertIn("keep me", t)
+        self.assertEqual(t.count("## Delegations"), 1)
+        self.assertTrue(list(self.vault.rglob("98 Archive*/**/00 Start here.md")) or
+                        [p for p in self.vault.rglob("00 Start here.md") if "rash" in str(p)])
+        self.assertEqual(self.status()["delegations"]["status"], "ok")
 
     def test_new_project_template_has_block(self):
         self.init()

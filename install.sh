@@ -32,6 +32,7 @@ fetch_zip() {
     base="$REPO_URL/releases/latest/download"
   fi
   tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
   say "git not found; downloading $base/javali-skills-full.zip"
   curl -fsSL "$base/javali-skills-full.zip" -o "$tmp/full.zip"
   curl -fsSL "$base/SHA256SUMS.txt" -o "$tmp/SHA256SUMS.txt"
@@ -43,6 +44,7 @@ fetch_zip() {
   mkdir -p "$DIR"
   unzip -q "$tmp/full.zip" -d "$DIR"
   rm -rf "$tmp"
+  trap - EXIT
 }
 
 main() {
