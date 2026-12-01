@@ -358,6 +358,26 @@ python3 ~/.agents/skills/learning-on-the-go/scripts/learn.py mode off
 ```
 Modes: `off`, `explain` (cards for new things), `teach` (cards plus quick checks).
 
+## learning
+### Why
+Agents do a lot of things you may never have seen: branches, cron jobs, keys. Learning on the Go is an optional tutor. While an agent works for you it shows a short lesson card only for things you do not know yet, remembers what you learned in a small profile, and can quiz you from a fixed question bank that costs no model tokens. It is off by default because it adds a little text to every task.
+### What it changes
+Creates `{{brain}}/07 Learning/` with `00 Start here.md` and `profile.json` (mode `explain`). Nothing else: no jobs, no connections, and existing files are never overwritten. `profile.json` is private to you and written only by the script `learn.py`. With numbering off the folder is named `Learning`.
+### Do
+1. Ask the user if they want an AI tutor beside their work. If yes, turn the step on:
+```
+{{setup}} init --set learning.enabled=true
+```
+2. Create the folder and profile:
+```
+{{setup}} apply learning
+```
+3. The tutor needs the `learning-on-the-go` skill from the shared skills (step `shared-skills`). Switch the mode any time:
+```
+python3 ~/.agents/skills/learning-on-the-go/scripts/learn.py mode off
+```
+Modes: `off`, `explain` (cards for new things), `teach` (cards plus quick checks).
+
 ## projects
 ### Why
 Every project gets the same small frame: a State block at the top of its `00 Start here.md` (status, next step, open questions) so any LLM can pick it up cold, and a `91 Findings.md` for improvement ideas.
