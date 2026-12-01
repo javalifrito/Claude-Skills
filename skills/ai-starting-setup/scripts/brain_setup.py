@@ -56,6 +56,7 @@ DEFAULTS: Dict = {
     "jobs": {"label_prefix": "com.secondbrain", "sync_minutes": 5, "backup_minutes": 60,
              "bin_dir": "~/bin", "log_dir": "", "app_wrapper": "auto"},
     "skills": {"enabled": True, "repo_url": "", "local_path": "~/Projects/skills"},
+    "learning": {"enabled": False},  # optional tutor: skills/learning-on-the-go
     # How the vault is organized. choice: "" (not asked yet) | "default" (numbered layout) | "custom"
     # (the user's own scheme, written in 10 Organization rules.md). numbering=false = classic unnumbered names.
     "organization": {"choice": "", "numbering": True, "custom": ""},
@@ -817,6 +818,56 @@ def a_skills(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> N
         log.extend("  " + l for l in out.splitlines()[-15:])
 
 
+def learning_dir(ctx: Ctx) -> Path:
+    return ctx.brain / ("07 Learning" if ctx.numbered else "Learning")
+
+
+def s_learning(ctx: Ctx) -> R:
+    if not ctx.cfg["learning"]["enabled"]:
+        return "off", []
+    d = learning_dir(ctx)
+    miss = [n for n in ("00 Start here.md", "profile.json") if not (d / n).exists()]
+    return ("missing", miss) if miss else ("ok", [])
+
+
+START_LEARNING = """# Learning on the Go
+
+This folder is the memory of your optional AI tutor. While an agent works for you, it explains only the
+things you do not know yet, in short cards, and remembers what you already know so it never repeats itself.
+
+## The files
+- `profile.json`: what you know, level by level (0 new, 1 heard of it, 2 can explain it, 3 can do it alone).
+  It is private to you and is written only by the script, never by hand and never by an agent.
+- `00 Start here.md`: this note.
+- The question bank and the concept list live in the skill (`learning-on-the-go/assets/concepts.md`), not here.
+
+## Switch it on or off
+Modes: `off` (no cards), `explain` (cards for new things), `teach` (cards plus quick checks).
+```
+python3 ~/.agents/skills/learning-on-the-go/scripts/learn.py mode explain
+```
+See where you stand: `python3 ~/.agents/skills/learning-on-the-go/scripts/learn.py status`
+"""
+
+
+def a_learning(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+    d = learning_dir(ctx)
+    start, prof = d / "00 Start here.md", d / "profile.json"
+    if not d.exists():
+        log.append("create %s/" % d)
+        if not dry:
+            d.mkdir(parents=True)
+    if not start.exists():
+        log.append("create %s" % start)
+        if not dry:
+            start.write_text(ctx.render(START_LEARNING), encoding="utf-8")
+    if not prof.exists():  # the owner opted in by enabling this step, so the mode starts as "explain"
+        log.append("create %s" % prof)
+        if not dry:
+            prof.write_text(json.dumps({"version": 1, "mode": "explain", "max_cards_per_task": 5, "concepts": {}},
+                                       indent=2) + "\n", encoding="utf-8")
+
+
 def project_dirs(ctx: Ctx) -> List[Path]:
     root = ctx.vault / ctx.cfg["projects_folder"]
     if not root.exists():
@@ -903,6 +954,7 @@ STEPS = [
     Step("backup-job", "Hourly Google Drive backup + restore playbook", s_backup, a_backup, ("config",)),
     Step("health-check", "Health check writes Inbox alerts", s_health, a_health, ("config",)),
     Step("shared-skills", "One copy of every skill for every LLM", s_skills, a_skills),
+    Step("learning", "Optional: Learning on the Go tutor (explains what agents do, remembers what you know)", s_learning, a_learning, ("config",)),
     Step("projects", "Projects with State block and 91 Findings", s_projects, a_projects, ("config",)),
     Step("admin-project", "One admin project in your main LLM: second brain upkeep + skills (+ weekly audit)", s_admin, a_files(is_admin), ("config",)),
 ]
