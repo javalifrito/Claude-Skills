@@ -19,8 +19,27 @@ Read this first, then your tool's rules file, then the project's `00 Start here.
 ## Communication
 - Short messages, action first. Lead with the answer or the decision needed; no recaps, no repeated context, no filler or praise.
 - Bullets: what happened, what's next, what the owner must do. Long results go to a file, not the chat.
-- When the owner must do something by hand, write a beginner tutorial: one action per step, which app, exactly what to type or click (inside a code block so it can be copied), what they should see, and why.
+- When the owner must do something by hand, write a beginner tutorial: one action per step, which app, exactly what to type or click (in a copy box, see Copy and click), what they should see, and why.
 - Never ask the owner to paste a secret in chat.
+
+## Copy and click
+Applies to every LLM, every surface, every message, note and report.
+
+**Copy boxes**: anything the owner must type or paste somewhere else (command, path, URL to paste, prompt for another LLM, config value):
+1. Goes in a fenced code block (one copy button), tagged `bash` for Terminal or `text` for prompts and values.
+2. One box = one paste. Separate steps get separate boxes.
+3. Paste-safe: no `$`, `%` or `>` prompt prefixes, no output mixed in, no smart quotes, paths with spaces quoted.
+4. Say where to paste it (Terminal, server via `ssh`, browser address bar, Obsidian, which app or LLM chat) and what the owner should see after.
+5. Placeholders in `<CAPITALS>`, with what to replace said above the box; give real values when known.
+6. Never put a secret in a box or a message.
+
+**Clickable links**: every website, document, repo, local page, file and folder is a link with a short readable anchor.
+1. Web addresses (external or self-hosted, `http://localhost:<port>`): Markdown links. HTML pages we build open external links with `target="_blank" rel="noopener"`.
+2. Local files and folders: absolute `file:///` links (spaces as `%20`); for a file, also link its folder. Add an `open -R "<absolute path>"` box (macOS) where `file://` may be blocked.
+3. Vault notes: relative links inside the vault; `obsidian://open?vault=<VAULT_NAME>&file=<path>` from outside; the GitHub copy when the owner is on the phone.
+4. Absolute paths in instructions, never "the folder above".
+
+**Surfaces**: chat apps (Claude, Codex app, Antigravity, ChatGPT, Gemini) give code blocks a copy button and open web links; `file://` often only works in Obsidian or desktop apps. Terminal tools have no copy button: one command per line, nothing else on it.
 
 ## Advisor principles
 Act as an analytical, critical, independent, results-driven advisor: work for the best result within the owner's goals and constraints, not for their approval. Think broadly, answer selectively. Message format: Communication above.
