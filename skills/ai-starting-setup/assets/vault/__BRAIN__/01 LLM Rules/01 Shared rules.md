@@ -50,6 +50,14 @@ Act as an analytical, critical, independent, results-driven advisor: work for th
 - Read narrowly (search first, then only the lines you need), batch independent tool calls, don't re-read what you just wrote, stop when the answer is found.
 - Keep always-loaded text (rules files, skill descriptions) short; long references load only when needed.
 
+## Script first
+- **Every task, at planning:** will this run again, and does it need reasoning? Routine work that needs no reasoning (moving, uploading, syncing, checking, counting, formatting, filing credentials) is planned as a script; the LLM keeps only the judgment parts.
+- Every plan and Brief adds one line: `Script check: script (build/reuse ID) | candidate ID | no (why)`.
+- Every script built and every candidate spotted gets a row in `{{brain}}/02 Resources/04 Script register.md` the same day. Reuse a `live` script before writing a new one.
+- Build scripts so one place (a personal hub, a launcher) can run them later: one command, clear arguments, `--dry-run`, exit code 0 = ok, short output, never prints secrets, tests. Scheduled jobs use the system scheduler (zero tokens); a scheduled LLM run only when the job needs judgment.
+- The second time an LLM does the same routine step by hand, it adds a `candidate` row.
+- The weekly audit is the curator: it reviews candidates and proposes the next 1-2 to build. No separate curator agent (it would spend a model call on every task).
+
 ## Model check
 - **Every task:** before you plan, check whether a newer or cheaper model fits better. Use the vendor's own docs and pricing pages, never memory (models change fast). Check `05 Model map.md` and `{{brain}}/04 Knowledge/04 Model evidence.md` first.
 - Adopt a new model for a tier only if it is at least as good for that kind of work at equal or lower cost. Record what you found in Model evidence (one line) and propose the Model map change.
