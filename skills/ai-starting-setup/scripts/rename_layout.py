@@ -82,6 +82,20 @@ def text_files(root: Path, exclude: List[Path]):
             yield p
 
 
+def _swap(m, table) -> str:
+    """Replacement for one match, or the match itself when rewriting would be wrong."""
+    old, text, i = m.group(0), m.string, m.start()
+    new = table[old]
+    # Already rewritten: "95 Archive/X" must not become "95 Archive/95 Archive/X".
+    if new.endswith(old) and text[:i].endswith(new[: -len(old)]):
+        return old
+    # A bare name after "/" belongs to another folder's path ("Other/Name.md"),
+    # unless it is a relative "./" or "../" link.
+    if "/" not in old and "%2F" not in old and text[:i].endswith("/") and not text[:i].endswith(("./", "../")):
+        return old
+    return new
+
+
 def rewrite(files, pat, table, apply: bool) -> Dict[Path, int]:
     changed = {}
     for f in files:
@@ -91,9 +105,16 @@ def rewrite(files, pat, table, apply: bool) -> Dict[Path, int]:
             continue
         new, n = s, 0
         for _ in range(4):  # a folder and a file inside it can both be renamed: repeat until stable
-            new, k = pat.subn(lambda m: table[m.group(0)], new)
-            n += k
-            if not k:
+            hits = []
+
+            def repl(m):
+                r = _swap(m, table)
+                if r != m.group(0):
+                    hits.append(1)
+                return r
+            new = pat.sub(repl, new)
+            n += len(hits)
+            if not hits:
                 break
         if n:
             changed[f] = n

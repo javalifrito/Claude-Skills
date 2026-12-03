@@ -272,6 +272,21 @@ class Numbering(Base):
         self.assertEqual(pat.sub(lambda m: table[m.group(0)], w),
                          "[[B/06 Bridge/03 Change log|log]] [[03 Change log#top]] Change" + " log rules")
 
+    def test_move_deeper_and_foreign_paths_are_left_alone(self):
+        import rename_layout as rl
+        tr = "05 task" + "-router [X]"
+        pat, table = rl.build_pattern(rl.tails("P/03 F/" + tr, "P/03 F/95 Archive/" + tr))
+        s = "`%s` · P/03 F/%s · P/03 F/95 Archive/%s" % (tr, tr, tr)
+        out = s
+        for _ in range(4):
+            out = pat.sub(lambda m: rl._swap(m, table), out)
+        self.assertEqual(out, "`95 Archive/%s` · P/03 F/95 Archive/%s · P/03 F/95 Archive/%s" % (tr, tr, tr))
+        core = "Core" + " rules.md"
+        pat, table = rl.build_pattern(rl.tails("P/03 Drafts/" + core, "P/03 Drafts/01 " + core))
+        s = "`%s` -> `B/01 LLM Rules/%s` · [x](../%s)" % (core, core, core)
+        self.assertEqual(pat.sub(lambda m: rl._swap(m, table), s),
+                         "`01 %s` -> `B/01 LLM Rules/%s` · [x](../01 %s)" % (core, core, core))
+
 
 # Built from pieces so a rename run over this repo cannot rewrite the old names under test.
 _S = "Shared" + " rules.md"
