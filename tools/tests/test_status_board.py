@@ -178,7 +178,7 @@ class GitBase(Base):
         self.assertEqual(rc, 1)
         self.assertIn("#4 changed", out["boards"][0]["errors"][0])
         self.assertEqual(out["boards"][0]["owner_comment_changed"], [4])
-        (self.proj / sb.SLOT / sb.LOG).write_text("### 2026-12-04 10:00 · #4 · Claude · 🔨 → ✅\n", encoding="utf-8")
+        (self.proj / sb.SLOT / sb.LOG).write_text("### 2026-12-04 10:00 · #3 #4 · Claude · 🔨 → ✅\n", encoding="utf-8")
         rc, out = run("check", "--vault", str(self.vault), "--base", "HEAD")
         self.assertEqual(rc, 0)
 
