@@ -374,6 +374,10 @@ def _gnews(src, ctx):
         raise RuntimeError("; ".join(errors))
     for err in errors:
         ctx["log"]("gnews {} partial failure {}".format(src["name"], err))
+    for it in items:  # Google News titles end with " - <Outlet>": keep the outlet as author, the title clean
+        title, sep, outlet = (it.get("title") or "").rpartition(" - ")
+        if sep and title and outlet and len(outlet) <= 60:
+            it["title"], it["author"] = title, it.get("author") or outlet
     return items
 
 
@@ -789,8 +793,12 @@ def digest(conn, cfg, mark_shown=True):
                             "WHERE j.lens=? AND i.status='judged' AND j.score >= ? AND i.published_at >= ? "
                             "ORDER BY j.score DESC, i.published_at DESC LIMIT ?",
                             (lens, d["min_score"], cutoff, int(d["max_items"]))).fetchall()
-    items = []
+    items, seen_clusters, cluster_ids = [], set(), []
     for r in rows:
+        if r["cluster"] in seen_clusters:  # one line per story; the rest of the cluster is marked shown with it
+            cluster_ids.append(r["id"])
+            continue
+        seen_clusters.add(r["cluster"])
         labels = json.loads(r["labels"] or "[]")
         items.append({"id": r["id"], "title": r["title"], "url": r["url"], "source": r["author"] or r["source"],
                       "published_at": r["published_at"], "score": r["score"], "reason": r["reason"], "labels": labels})
@@ -809,7 +817,7 @@ def digest(conn, cfg, mark_shown=True):
         lines.append("")
     markdown = "\n".join(lines)
     if mark_shown and items:
-        conn.executemany("UPDATE items SET status='shown' WHERE id=?", [(i["id"],) for i in items])
+        conn.executemany("UPDATE items SET status='shown' WHERE id=?", [(i["id"],) for i in items] + [(c,) for c in cluster_ids])
         conn.commit()
         if d.get("file"):
             atomic_write(d["file"], markdown)
