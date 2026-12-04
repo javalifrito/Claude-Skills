@@ -165,7 +165,7 @@ def diff_against(base_text, rows, log_text):
     """Changed rows need a log entry mentioning `#ID`; 💬 changes are reported."""
     errors, owner = [], []
     old = {r.id: r for r in parse_board(base_text)[0]} if base_text is not None else {}
-    logged = set(int(x) for x in re.findall(r"^###[^\n]*?#(\d+)", log_text or "", re.M))
+    logged = set(int(x) for h in re.findall(r"^###[^\n]*", log_text or "", re.M) for x in ID_RE.findall(h))
     for r in rows:
         o = old.get(r.id)
         if o is not None and o.you != r.you:
