@@ -48,7 +48,12 @@ STATUSES = {
 STATE_TO_EMOJI = {v[0]: k for k, v in STATUSES.items()}
 COUNTERS = ["open", "working", "needs_owner", "on_hold", "blocked", "done", "rejected", "refocused"]
 ACTIVE_ORDER = ["🙋", "🔨", "🔍", "🧱", "⏳", "⏸"]
-NEXT_RE = re.compile(r"#(\d+)")
+NEXT_RE = re.compile(r"(?:→|->)\s*((?:#\d+[\s,]*)+)")
+ID_RE = re.compile(r"#(\d+)")
+
+
+def next_ids(text):
+    return [int(i) for m in NEXT_RE.findall(text or "") for i in ID_RE.findall(m)]
 HEADER = ["#", "Task", "St", "💬 You", "Result → next", "Learn"]
 
 
@@ -77,20 +82,27 @@ def split_cells(line):
 
 
 def split_frontmatter(text):
-    if text.startswith("---\n"):
-        end = text.find("\n---", 4)
-        if end != -1:
-            nl = text.find("\n", end + 4)
-            nl = len(text) if nl == -1 else nl + 1
-            return text[4:end], text[nl:]
+    """(frontmatter or None, body). The closing line must be exactly `---`."""
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    lines = text.splitlines(True)
+    if lines and lines[0].rstrip("\r\n") == "---":
+        for i in range(1, len(lines)):
+            if lines[i].rstrip("\r\n") == "---":
+                return "".join(lines[1:i]).rstrip("\r\n"), "".join(lines[i + 1:])
     return None, text
 
 
 def parse_board(text):
     """Return (rows, errors). Rows keep their milestone (last `## ` heading)."""
     _, body = split_frontmatter(text)
-    rows, errors, group = [], [], ""
+    rows, errors, group, fenced = [], [], "", False
     for n, line in enumerate(body.splitlines(), 1):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
         if line.startswith("## "):
             group = line[3:].strip()
             continue
@@ -120,12 +132,12 @@ def check_rows(rows):
             errors.append("#%d: unknown status %r" % (r.id, r.st))
         if not r.task:
             errors.append("#%d: empty task" % r.id)
-        for t in NEXT_RE.findall(r.result):
-            if int(t) not in ids:
+        for t in next_ids(r.result):
+            if t not in ids:
                 errors.append("#%d: → #%s does not exist" % (r.id, t))
         if r.st in ("❌", "🔀") and not r.learn:
             errors.append("#%d: %s needs a Learn link (91 Findings line)" % (r.id, r.st))
-        if r.st == "🔀" and not NEXT_RE.search(r.result):
+        if r.st == "🔀" and not next_ids(r.result):
             errors.append("#%d: 🔀 needs the new task in Result (→ #ID)" % r.id)
     return errors
 
@@ -138,6 +150,15 @@ def git_show(repo, ref, path):
         return out.stdout.decode("utf-8")
     except (subprocess.CalledProcessError, ValueError, OSError):
         return None
+
+
+def git_root(d):
+    try:
+        out = subprocess.run(["git", "-C", str(d), "rev-parse", "--show-toplevel"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
+        return Path(out.stdout.decode("utf-8").strip())
+    except (subprocess.CalledProcessError, OSError):
+        return d
 
 
 def diff_against(base_text, rows, log_text):
@@ -178,12 +199,15 @@ def yq(v):
 def set_fields(text, fields):
     """Set top-level `key: value` lines in the frontmatter (adds one if missing)."""
     fm, body = split_frontmatter(text)
-    lines = fm.splitlines() if fm is not None else []
+    lines = fm.splitlines() if fm else []
     for k, v in fields.items():
         new = "%s: %s" % (k, yq(v))
         for i, l in enumerate(lines):
             if re.match(r"^%s\s*:" % re.escape(k), l):
-                lines[i] = new
+                j = i + 1
+                while j < len(lines) and lines[j][:1] in (" ", "\t"):
+                    j += 1
+                lines[i:j] = [new]
                 break
         else:
             lines.append(new)
@@ -195,7 +219,7 @@ def board_paths(args):
     for p in args.project or []:
         out.append(Path(p) / SLOT / BOARD)
     if args.vault:
-        for d in sorted(Path(args.vault, "Projects").iterdir()):
+        for d in sorted(Path(args.vault, args.projects_folder).iterdir()):
             if (d / SLOT / BOARD).exists():
                 out.append(d / SLOT / BOARD)
     return out
@@ -213,7 +237,7 @@ def cmd_check(args):
         errs += check_rows(rows)
         owner = []
         if args.base:
-            repo = Path(args.repo or args.vault or b.parents[2])
+            repo = Path(args.repo) if args.repo else git_root(b.parent)
             log = b.parent / LOG
             e2, owner = diff_against(git_show(repo, args.base, b), rows,
                                      log.read_text(encoding="utf-8") if log.exists() else "")
@@ -240,10 +264,10 @@ def cmd_counts(args):
             changed.append(str(b))
             if not args.dry_run:
                 b.write_text(new, encoding="utf-8")
-        if start.exists() and c["next"]:
+        if start.exists():
             st = start.read_text(encoding="utf-8")
             if split_frontmatter(st)[0] is not None:
-                st2 = set_fields(st, {"next_step": c["next"]})
+                st2 = set_fields(st, {"next_step": c["next"] or "none open"})
                 if st2 != st:
                     changed.append(str(start))
                     if not args.dry_run:
@@ -255,14 +279,16 @@ def cmd_counts(args):
 
 def to_checklist(rows, existing):
     data = dict(existing or {})
-    old_steps, old_groups = {}, {}
+    old_steps, old_groups, old_gdict = {}, {}, {}
     for g in data.get("groups", []):
         old_groups[g.get("title")] = g.get("id")
+        old_gdict[g.get("title")] = g
         for s in g.get("steps", []):
             old_steps[s.get("id")] = s
     used = set(v for v in old_groups.values() if isinstance(v, int))
     groups, order = [], []
     for r in rows:
+        r.group = r.group or "Tasks"
         if r.group not in order:
             order.append(r.group)
     for title in order:
@@ -278,9 +304,11 @@ def to_checklist(rows, existing):
             s = dict(old_steps.get(r.id, {}))
             s.update({"id": r.id, "label": r.task, "state": state, "status": col})
             note = " · ".join(x for x in (r.result, ("Owner: " + r.you) if r.you else "") if x)
+            for key in ("note", "next", "learn"):
+                s.pop(key, None)
             if note:
                 s["note"] = note
-            nxt = [int(t) for t in NEXT_RE.findall(r.result)]
+            nxt = next_ids(r.result)
             if nxt:
                 s["next"] = nxt
             if r.learn:
@@ -288,7 +316,9 @@ def to_checklist(rows, existing):
             if state in ("Done", "Rejected", "Refocused"):
                 s.pop("agents", None)
             steps.append(s)
-        groups.append({"id": gid, "title": title or "Tasks", "steps": steps})
+        g = dict(old_gdict.get(title, {}))
+        g.update({"id": gid, "title": title, "steps": steps})
+        groups.append(g)
     data["groups"] = groups
     return data
 
@@ -361,6 +391,7 @@ def main(argv=None):
         p.add_argument("--vault", help="vault root: every Projects/*/92 Status log/01 Board.md")
         p.add_argument("--project", action="append", help="one project folder (repeatable)")
         p.add_argument("--dry-run", action="store_true")
+        p.add_argument("--projects-folder", default="Projects")
         if name == "check":
             p.add_argument("--base", help="git ref to compare against (changed rows need a log entry)")
             p.add_argument("--repo", help="git repo root for --base (default: --vault)")

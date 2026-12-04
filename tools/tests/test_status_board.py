@@ -76,6 +76,18 @@ class Parse(Base):
         self.assertIn("needs a Learn link", text)
         self.assertIn("unknown status", text)
 
+    def test_hash_outside_arrow_and_fences(self):
+        rows, _ = sb.parse_board("| 3 | x | ✅ | | PR #12 merged → #3 | |\n```\n| 9 | fenced | ⏳ | | | |\n```\n")
+        self.assertEqual([r.id for r in rows], [3])
+        self.assertEqual(sb.check_rows(rows), [])
+        self.assertEqual(sb.next_ids("done → #4, #5"), [4, 5])
+
+    def test_frontmatter_edges(self):
+        self.assertEqual(sb.split_frontmatter("---\n---\nbody\n"), ("", "body\n"))
+        self.assertEqual(sb.split_frontmatter("---\na: 1\n----\nb: 2\n---\nx")[0], "a: 1\n----\nb: 2")
+        out = sb.set_fields("---\nnext_step: >\n  long\n  more\nz: 1\n---\nB", {"next_step": "n"})
+        self.assertEqual(out, '---\nnext_step: "n"\nz: 1\n---\nB')
+
     def test_variation_selector_and_pipes(self):
         rows, _ = sb.parse_board("| 7 | a \\| b | ⏸️ | | | |\n")
         self.assertEqual(rows[0].st, "⏸")
@@ -104,8 +116,8 @@ class Counts(Base):
 class Export(Base):
     def test_export_merges_existing(self):
         out = self.vault / "Tracker checklist.json"
-        out.write_text(json.dumps({"name": "Test", "groups": [{"id": 7, "title": "M1 · Setup", "steps": [
-            {"id": 1, "label": "old", "state": "Open", "status": "planned", "evidence": "e1",
+        out.write_text(json.dumps({"name": "Test", "groups": [{"id": 7, "title": "M1 · Setup", "slug": "setup", "steps": [
+            {"id": 1, "label": "old", "state": "Open", "status": "planned", "evidence": "e1", "note": "stale",
              "agents": [{"name": "Claude"}]}]}]}), encoding="utf-8")
         rc, res = run("export", "--project", str(self.proj), "--out", str(out))
         self.assertEqual(rc, 0)
@@ -117,8 +129,10 @@ class Export(Base):
         s1 = g["M1 · Setup"]["steps"][0]
         self.assertEqual((s1["label"], s1["state"], s1["evidence"]), ("Ask owner", "Needs you", "e1"))
         self.assertIn("agents", s1)
+        self.assertNotIn("note", s1)
         s5 = g["M1 · Setup"]["steps"][1]
         self.assertEqual((s5["state"], s5["status"], s5["learn"]), ("Rejected", "done", "[L](x.md)"))
+        self.assertEqual(g["M1 · Setup"].get("slug"), "setup")
         s3 = g["M2 · Rollout"]["steps"][1]
         self.assertEqual(s3["next"], [4])
         self.assertIn("Owner: make it short", s3["note"])
