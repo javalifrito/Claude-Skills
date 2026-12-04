@@ -42,7 +42,7 @@ A vault stays easy to use only if everything is named and placed the same way, b
    1. Numbers give a reading order (`NN Name`, lower = read first)
    2. `00 Start here.md` first in every folder
    3. 01-89 = content, next free number, never renumber
-   4. 90-99 = background slots at the bottom (90 Bridge, 91 Findings, 95 Archive, 98 Trash, 99 not edited by LLMs)
+   4. 90-99 = background slots at the bottom (90 Bridge, 91 Findings, 92 Status log, 95 Archive, 98 Trash, 99 not edited by LLMs)
    5. One trash for the whole vault, dated, with a purge date
    6. What is never numbered (code, tool file names, dated files, script alerts)
    7. Group at about 10 items
@@ -380,7 +380,7 @@ Modes: `off`, `explain` (cards for new things), `teach` (cards plus quick checks
 
 ## projects
 ### Why
-Every project gets the same small frame: a State block at the top of its `00 Start here.md` (status, next step, open questions) so any LLM can pick it up cold, and a `91 Findings.md` for improvement ideas.
+Every project gets the same small frame: a State block at the top of its `00 Start here.md` (status, next step, open questions) so any LLM can pick it up cold, a `91 Findings.md` for improvement ideas, and a `92 Status log/`: `01 Board.md` (one row per task: ID, task, status emoji, the owner's 💬 comment column, "Result → next" for tasks it triggered, Learn link; ❌ rejected and 🔀 refocused need a Findings line) and `02 Log.md` (one entry per status change). `status_board.py` (repo `tools/`) checks the board, writes its counters and can export it as a tracker checklist. An existing board is never overwritten.
 ### Do
 ```
 {{setup}} apply projects
