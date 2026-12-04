@@ -1,0 +1,7 @@
+{
+  "db": "signals.db",
+  "sources": [
+    {"name": "example", "kind": "rss", "url": "https://example.com/feed.xml"}
+  ],
+  "lens": {"keywords": ["example"]}
+}

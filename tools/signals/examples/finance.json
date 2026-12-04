@@ -1,0 +1,20 @@
+{
+  "db": "signals.db",
+  "log_file": "signals.log",
+  "sources": [
+    {"name": "investing-news", "kind": "rss", "url": "https://www.investing.com/rss/news.rss", "tags": ["macro"], "weight": 0.5, "lang": "en"},
+    {"name": "expansion", "kind": "rss", "url": "https://e00-expansion.uecdn.es/rss/mercados.xml", "tags": ["stocks"], "lang": "es"},
+    {"name": "coindesk", "kind": "rss", "url": "https://www.coindesk.com/arc/outboundfeeds/rss/", "tags": ["crypto"], "lang": "en"},
+    {"name": "watchlist-news", "kind": "gnews", "queries": ["Nvidia stock", "IBEX 35", "Bitcoin ETF", "Fed rate decision"],
+     "hl": "en-US", "gl": "US", "tags": ["watchlist"], "weight": 1.0}
+  ],
+  "lens": {
+    "name": "finance-relevance",
+    "keywords": ["Fed", "BCE", "ECB", "inflation", "inflacion", "CPI", "Bitcoin", "BTC", "Ethereum", "Nvidia", "S&P 500", "IBEX 35", "gold", "oro", "tariffs", "rate cut"],
+    "block": ["^¡", "acciones con oportunidad", "ProPicks", "gan(a|an) un \\d+%", "(?i)best .* to buy now"],
+    "threshold": 1.0,
+    "max_queue": 50
+  },
+  "judge": {"backend": "none"},
+  "digest": {"min_score": 2, "hours": 48}
+}

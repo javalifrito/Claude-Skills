@@ -40,6 +40,8 @@ Maintainers: `python3 tools/build_release.py --out dist` builds the zips; pushin
 
 Vault backend tools (zero tokens, stdlib, `--dry-run`, one-line JSON): `tools/ingest.py --vault <vault>` pulls YouTube/news feeds and email digests into `Javali's Brain/07 Machine/01 inbox_raw/` (idempotent, logged, 30-day retention to trash); `tools/registry_notes.py --vault <vault>` turns the Resources registry rows into `resource` notes for Obsidian Bases; `tools/ai_log.py` is a hook (Claude Code PostToolUse/Stop, other CLIs alike) that appends one line per AI change to `07 Machine/04 logs/ai-activity/`. Plan: vault `Projects/04 Second Brain/09 Obsidian as backend plan.md`.
 
+Signals engine: `tools/signals/signals_engine.py --config cfg.json collect|judge|digest|run|stats` (one stdlib file, vendorable) collects RSS/Atom, YouTube, Google News, pages, X bridges, `.eml` drops and JSONL into SQLite, pre-scores in code and optionally runs a batched AI lens (`lenses/`). See `tools/signals/README.md`.
+
 ## Skills
 
 | Skill | What it does |
