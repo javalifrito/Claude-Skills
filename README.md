@@ -38,7 +38,7 @@ irm https://raw.githubusercontent.com/javalifrito/javali-skills/main/install.ps1
 
 Maintainers: `python3 tools/build_release.py --out dist` builds the zips; pushing a `v*` tag, or publishing a release with a new `v*` tag in the GitHub app, attaches them to that release.
 
-Vault backend tools (zero tokens, stdlib, `--dry-run`, one-line JSON): `tools/ingest.py --vault <vault>` pulls YouTube/news feeds and email digests into `Javali's Brain/07 Machine/01 inbox_raw/` (idempotent, logged, 30-day retention to trash); `tools/registry_notes.py --vault <vault>` turns the Resources registry rows into `resource` notes for Obsidian Bases. Plan: vault `Projects/04 Second Brain/09 Obsidian as backend plan.md`.
+Vault backend tools (zero tokens, stdlib, `--dry-run`, one-line JSON): `tools/ingest.py --vault <vault>` pulls YouTube/news feeds and email digests into `Javali's Brain/07 Machine/01 inbox_raw/` (idempotent, logged, 30-day retention to trash); `tools/registry_notes.py --vault <vault>` turns the Resources registry rows into `resource` notes for Obsidian Bases; `tools/ai_log.py` is a hook (Claude Code PostToolUse/Stop, other CLIs alike) that appends one line per AI change to `07 Machine/04 logs/ai-activity/`. Plan: vault `Projects/04 Second Brain/09 Obsidian as backend plan.md`.
 
 ## Skills
 
