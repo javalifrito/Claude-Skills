@@ -102,6 +102,16 @@ Act as an analytical, critical, independent, results-driven advisor: work for th
 - Every project has `91 Findings.md`; cross-project ones go in `{{bridge}}/91 Findings.md`.
 - Before you stop: if you saw a repeated manual step, a rule gap, a mistake made twice, a cheaper way, or a skill idea, add ONE line. Nothing real, write nothing.
 
+## Status log
+- Every project has `92 Status log/` with `01 Board.md` (one row per task: `# | Task | St | 💬 You | Result → next | Learn`, grouped by milestone, newest first) and `02 Log.md` (history, newest first). Template: `04 Knowledge/03 Templates.md` › Status log.
+- **Start:** read the board's open rows and every 💬 comment newer than your last visit. They are the owner's instructions for that task.
+- **When you start, finish, block, drop or refocus a task:** update its row and add one `02 Log.md` entry in the same commit. New work = new row with the next free ID (IDs are never reused). Writing rows never needs an extra model call.
+- **Statuses:** ⏳ open · 🔨 working · 🙋 needs you · ⏸ on hold · 🧱 blocked · 🔍 checking · ✅ done (the tick) · ❌ rejected · 🔀 refocused (replaced by a new task). Work a task triggered goes in "Result → next" as `→ #ID`.
+- **💬 is the owner's column.** Never edit it. When the owner comments in chat, copy the words there verbatim with the date and quote them in the log entry.
+- **Learnings:** ❌, 🔀 or a redo adds one line to `91 Findings.md` and links it in Learn. The weekly audit reads the week's ❌/🔀 rows and 💬 comments with the findings.
+- **Never edit by hand** the board's frontmatter counters or a tracker export: `status_board.py` (skills repo `tools/`: `check`, `counts`, `export`) writes them.
+- The State block in `00 Start here.md` stays the 5-line summary; its next step is the board's first open row.
+
 ## Build as if public
 - No personal data, keys or private content in code. Everything personal lives in config, `.env` or data folders. One install guide per project.
 

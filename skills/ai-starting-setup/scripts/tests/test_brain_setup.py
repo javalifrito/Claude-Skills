@@ -401,6 +401,19 @@ class Delegations(Base):
         call("apply", "projects", *self.v, home=self.home)
         self.assertIn("## Delegations", (self.vault / "Projects/01 Second Brain/00 Start here.md").read_text())
 
+    def test_new_project_gets_status_log(self):
+        self.init()
+        call("apply", "projects", *self.v, home=self.home)
+        log = self.vault / "Projects/01 Second Brain/92 Status log"
+        for f in ("00 Start here.md", "01 Board.md", "02 Log.md"):
+            self.assertTrue((log / f).exists(), f)
+        board = (log / "01 Board.md").read_text()
+        self.assertIn("# Board · 01 Second Brain", board)
+        self.assertNotIn("<project>", board)
+        self.assertEqual(self.status()["projects"]["status"], "ok")
+        (log / "01 Board.md").unlink()
+        self.assertEqual(self.status()["projects"]["status"], "missing")
+
 
 class Learning(Base):
     def test_off_by_default_and_not_in_safe_default(self):

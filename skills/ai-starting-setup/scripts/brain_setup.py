@@ -334,7 +334,7 @@ def file_status(src: Path, dst: Path, ctx: Ctx) -> R:
         return "missing", [str(dst.relative_to(ctx.vault)) if ctx.vault in dst.parents else str(dst)]
     if src.suffix != ".md":
         return "ok", []
-    want = headings(ctx.render(src.read_text(encoding="utf-8")))
+    want = headings(ctx.render(src.read_text(encoding="utf-8")).replace("<project>", ""))
     have = [norm(h) for h in headings(dst.read_text(encoding="utf-8", errors="ignore"))]
     gone = [h for h in want if not any(x.startswith(norm(h)) for x in have)]
     if gone:
@@ -392,9 +392,12 @@ def propose(ctx: Ctx, dst: Path, text: str, dry: bool, log: List[str]) -> None:
         out.write_text(text, encoding="utf-8")
 
 
-def sync_files(ctx: Ctx, pairs: List[Tuple[Path, Path]], dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
+def sync_files(ctx: Ctx, pairs: List[Tuple[Path, Path]], dry: bool, fix: bool, replace: bool, log: List[str],
+               subst: Optional[Dict[str, str]] = None) -> None:
     for src, dst in pairs:
         text = ctx.render(src.read_text(encoding="utf-8"))
+        for k, v in (subst or {}).items():
+            text = text.replace(k, v)
         st, _ = file_status(src, dst, ctx)
         if not dst.exists() and ctx.numbered and legacy_file(src, ctx) is not None:
             log.append("keep %s: old name, rename it with rename_layout.py (never duplicated)" % legacy_file(src, ctx))
@@ -1157,7 +1160,7 @@ def s_projects(ctx: Ctx) -> R:
     res = []
     for d in dirs:
         for src in templates("project"):
-            st, det = file_status(src, d / src.name, ctx)
+            st, det = file_status(src, d / src.relative_to(ASSETS / "project"), ctx)
             if st != "ok":
                 res.append((st, ["%s/%s" % (d.name, x) if "/" not in x else x for x in det]))
     return worst(res or [("ok", [])])
@@ -1166,7 +1169,8 @@ def s_projects(ctx: Ctx) -> R:
 def a_projects(ctx: Ctx, dry: bool, fix: bool, replace: bool, log: List[str]) -> None:
     dirs = project_dirs(ctx) or [ctx.vault / ctx.cfg["projects_folder"] / ctx.cfg["first_project"]]
     for d in dirs:
-        sync_files(ctx, [(s, d / s.name) for s in templates("project")], dry, fix, replace, log)
+        sync_files(ctx, [(s, d / s.relative_to(ASSETS / "project")) for s in templates("project")], dry, fix, replace, log,
+                   subst={"<project>": d.name})
 
 
 def trash_due(ctx: Ctx) -> List[Tuple[str, str]]:
@@ -1233,7 +1237,7 @@ STEPS = [
     Step("cli-hub", "Optional, macOS: CLI Hub app, one window to launch and update your AI CLIs", s_cli_hub, a_cli_hub),
     Step("tracker", "Optional: all-projects tracker (one page with the progress of every project)", s_tracker, a_tracker, ("config",)),
     Step("learning", "Optional: Learning on the Go tutor (explains what agents do, remembers what you know)", s_learning, a_learning, ("config",)),
-    Step("projects", "Projects with State block and 91 Findings", s_projects, a_projects, ("config",)),
+    Step("projects", "Projects with State block, 91 Findings and 92 Status log", s_projects, a_projects, ("config",)),
     Step("admin-project", "One admin project in your main LLM: second brain upkeep + skills (+ weekly audit)", s_admin, a_files(is_admin), ("config",)),
 ]
 BY_ID = {s.id: s for s in STEPS}

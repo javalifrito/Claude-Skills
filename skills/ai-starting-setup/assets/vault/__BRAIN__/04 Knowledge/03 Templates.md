@@ -39,6 +39,23 @@ Done when: <checklist>
 Chunks: <objective · output · tier · role · skill>, one line each
 ```
 
+## Status log (`92 Status log/` in each project)
+Board row (`01 Board.md`, under a `## M<n> · <milestone>` heading):
+```
+| # | Task | St | 💬 You | Result → next | Learn |
+|---|---|---|---|---|---|
+| 14 | <task, link to brief/PR> | 🔨 | <owner's words, date> | <outcome> → #15 | <Findings link> |
+```
+Log entry (`02 Log.md`, newest first):
+```
+### YYYY-MM-DD HH:MM · #ID · <LLM (model)> or owner · <old> → <new status>
+- Did: <what was done>
+- You: "<owner's words, verbatim>" (<where, when>)
+- Outcome: <result> → #<triggered IDs>
+- Evidence: <PR / doc / file link>
+- Learn: none | <link to the 91 Findings line>
+```
+
 ## Findings line
 ```
 - [ ] YYYY-MM-DD · <LLM> · repeat | rule-gap | mistake | cost | idea · <what you saw> · → <suggested home>

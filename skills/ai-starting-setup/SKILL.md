@@ -78,7 +78,7 @@ On Windows use `py` instead of `python3`. After step 2 the vault path is remembe
 Same flow. The user's existing files always win: `DIFFERS` is a question, never an automatic change. A job that reports a problem points to its log; read the end of the log and `guide <step>` before proposing a fix.
 
 ## Names and numbering
-Every note and folder is numbered (`NN Name`, lower = read first; `00 Start here.md` once per folder; 90-99 = background slots: 91 Findings, 95 Archive, 98 Trash, 99 not edited by LLMs). A vault made with the older unnumbered names is reported as `DIFFERS ... old name` and is never duplicated: run `rename_layout.py` with `assets/layout/numbering-v1.json` (dry run first, then `--apply`), inside git so it can be reverted.
+Every note and folder is numbered (`NN Name`, lower = read first; `00 Start here.md` once per folder; 90-99 = background slots: 91 Findings, 92 Status log, 95 Archive, 98 Trash, 99 not edited by LLMs). A vault made with the older unnumbered names is reported as `DIFFERS ... old name` and is never duplicated: run `rename_layout.py` with `assets/layout/numbering-v1.json` (dry run first, then `--apply`), inside git so it can be reverted.
 
 ## Files
 - `references/steps.md`: every step, why and how, with manual instructions for macOS, Linux and Windows.
